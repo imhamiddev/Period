@@ -52,17 +52,21 @@ fun HomeScreen(vm: AppVM) {
     Box(Modifier.fillMaxSize().background(C.Paper)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = vm.tab,
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
-                    label = "tab",
-                ) { t ->
-                    when (t) {
-                        0 -> HomeTab(vm)
-                        1 -> CalendarTab(vm)
-                        2 -> HouseTab(vm)
-                        3 -> TrackerTab(vm)
-                        else -> AccountTab(vm)
+                // The 3D home is a WebView: inside AnimatedContent's fading layer it can stay blank, so it is shown without a transition.
+                if (vm.tab == 2) {
+                    HouseTab(vm)
+                } else {
+                    AnimatedContent(
+                        targetState = vm.tab,
+                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                        label = "tab",
+                    ) { t ->
+                        when (t) {
+                            0 -> HomeTab(vm)
+                            1 -> CalendarTab(vm)
+                            3 -> TrackerTab(vm)
+                            else -> AccountTab(vm)
+                        }
                     }
                 }
             }
