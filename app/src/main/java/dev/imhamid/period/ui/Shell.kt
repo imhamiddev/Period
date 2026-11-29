@@ -52,7 +52,7 @@ fun HomeScreen(vm: AppVM) {
     Box(Modifier.fillMaxSize().background(C.Paper)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
-                // The 3D home is a WebView: inside AnimatedContent's fading layer it can stay blank, so it is shown without a transition.
+                // The home scene is drawn natively; it is shown without a tab transition so touch handling stays simple.
                 if (vm.tab == 2) {
                     HouseTab(vm)
                 } else {
