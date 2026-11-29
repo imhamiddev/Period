@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebResourceError
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -121,6 +122,8 @@ private class HouseController {
     val warnings = mutableListOf<String>()
     /** GPU / WebGL description reported by the page. */
     var info by mutableStateOf("")
+    /** Which WebView app renders the page (an old one may not understand the 3D code). */
+    var webView by mutableStateOf("")
 
     fun fail(m: String?) { val t = (m ?: "unknown").take(220); if (t !in errors && errors.size < 4) errors.add(t) }
 
@@ -217,7 +220,7 @@ fun HouseTab(vm: AppVM) {
                         Txt("نمایش سه‌بعدی بالا نیومد", 17.sp, FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
                         Txt(ctl.errors.joinToString("\n"), 12.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 18.sp)
-                        if (ctl.info.isNotEmpty()) Txt(ctl.info, 11.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), lineHeight = 16.sp)
+                        if (ctl.webView.isNotEmpty() || ctl.info.isNotEmpty()) Txt(listOf(ctl.webView, ctl.info).filter { it.isNotEmpty() }.joinToString("\n"), 11.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), lineHeight = 16.sp)
                         Spacer(Modifier.height(12.dp))
                         BigButton("تلاش دوباره", { reloadKey++ }, Modifier.fillMaxWidth())
                     }
@@ -278,6 +281,7 @@ private fun HouseWebView(vm: AppVM, ctl: HouseController, modifier: Modifier) {
         modifier = modifier,
         factory = { c ->
             // assets are served from https://appassets.androidplatform.net/ (works on every WebView; file:// access is restricted on newer ones)
+            ctl.webView = WebViewCompat.getCurrentWebViewPackage(c)?.let { "WebView ${it.versionName}" } ?: "WebView ?"
             val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
             WebView(c).apply {
                 overScrollMode = View.OVER_SCROLL_NEVER
