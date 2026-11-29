@@ -71,7 +71,7 @@ private class HouseController(vm: AppVM) {
     fun place(id: String) = scene.place(id)
     fun rotate() = scene.rotate()
     fun store() = scene.store()
-    fun deselect() = scene.setSel(null)
+    fun deselect() = scene.select(null)
 }
 
 @Composable
