@@ -1,5 +1,9 @@
 package dev.imhamid.period.data
 
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
@@ -149,6 +153,79 @@ class Repo(private val store: SessionStore) {
         return json.decodeFromString(ListSerializer(DayLog.serializer()), s).associateBy { LocalDate.parse(it.day) }
     }
 
+    // ------------------------------------------------------------------ body profile + health log
+    // Shared with her connected partner: health_profile / health_logs. Only hers: private_profile / private_logs.
+    @Serializable private class PrivateProfileRow(
+        @SerialName("birth_date") val birthDate: String? = null,
+        val gender: String = "female",
+        val phone: String? = null,
+    )
+
+    @Serializable private class HealthProfileRow(
+        @SerialName("height_cm") val heightCm: Double? = null,
+        @SerialName("weight_kg") val weightKg: Double? = null,
+        @SerialName("water_goal_ml") val waterGoalMl: Int = 2400,
+        @SerialName("cup_ml") val cupMl: Int = 200,
+    )
+
+    @Serializable private class HealthLogRow(
+        val day: String,
+        @SerialName("weight_kg") val weightKg: Double? = null,
+        @SerialName("temperature_c") val temperatureC: Double? = null,
+        @SerialName("water_ml") val waterMl: Int? = null,
+    )
+
+    @Serializable private class PrivateLogRow(val day: String, val medicines: List<String> = emptyList(), val note: String? = null)
+
+    suspend fun body(userId: String = uid): Body? {
+        val hp = json.decodeFromString(ListSerializer(HealthProfileRow.serializer()), authed("GET", "/rest/v1/health_profile?user_id=eq.$userId&select=*")).firstOrNull()
+        val pp = if (userId == uid) json.decodeFromString(ListSerializer(PrivateProfileRow.serializer()), authed("GET", "/rest/v1/private_profile?user_id=eq.$userId&select=*")).firstOrNull() else null
+        if (hp == null && pp == null) return null
+        return Body(userId, pp?.birthDate, hp?.heightCm, hp?.weightKg, pp?.gender ?: "female", pp?.phone, hp?.waterGoalMl ?: 2400, hp?.cupMl ?: 200)
+    }
+
+    suspend fun upsertBody(b: Body) {
+        val prefer = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")
+        authed("POST", "/rest/v1/private_profile?on_conflict=user_id",
+            buildJsonObject { put("user_id", uid); put("birth_date", b.birthDate); put("gender", b.gender); put("phone", b.phone) }.toString(), prefer)
+        authed("POST", "/rest/v1/health_profile?on_conflict=user_id",
+            buildJsonObject { put("user_id", uid); put("height_cm", b.heightCm); put("weight_kg", b.weightKg); put("water_goal_ml", b.waterGoalMl); put("cup_ml", b.cupMl) }.toString(), prefer)
+    }
+
+    suspend fun healthLogs(userId: String = uid): Map<LocalDate, HealthLog> {
+        val shared = json.decodeFromString(ListSerializer(HealthLogRow.serializer()), authed("GET", "/rest/v1/health_logs?user_id=eq.$userId&select=*&order=day.desc&limit=800"))
+        val priv = if (userId == uid) json.decodeFromString(ListSerializer(PrivateLogRow.serializer()), authed("GET", "/rest/v1/private_logs?user_id=eq.$userId&select=*&order=day.desc&limit=800")).associateBy { it.day } else emptyMap()
+        val out = mutableMapOf<LocalDate, HealthLog>()
+        shared.forEach { r -> out[LocalDate.parse(r.day)] = HealthLog(userId, r.day, priv[r.day]?.medicines.orEmpty(), priv[r.day]?.note, r.weightKg, r.temperatureC, r.waterMl) }
+        priv.values.forEach { r -> val d = LocalDate.parse(r.day); if (d !in out) out[d] = HealthLog(userId, r.day, r.medicines, r.note) }
+        return out
+    }
+
+    suspend fun upsertHealth(h: HealthLog) {
+        val prefer = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")
+        authed("POST", "/rest/v1/health_logs?on_conflict=user_id,day",
+            buildJsonObject { put("user_id", uid); put("day", h.day); put("weight_kg", h.weightKg); put("temperature_c", h.temperatureC); put("water_ml", h.waterMl) }.toString(), prefer)
+        authed("POST", "/rest/v1/private_logs?on_conflict=user_id,day",
+            buildJsonObject { put("user_id", uid); put("day", h.day); put("medicines", buildJsonArray { h.medicines.forEach { add(it) } }); put("note", h.note) }.toString(), prefer)
+    }
+
+    // ------------------------------------------------------------------ password reset (email code) / change
+    suspend fun requestReset(email: String) {
+        Api.raw("POST", "/auth/v1/recover", buildJsonObject { put("email", email.trim()) }.toString())
+    }
+
+    /** Checks the 6-digit code from the e-mail; on success the user is signed in (so the new password can be set). */
+    suspend fun verifyResetCode(email: String, code: String) {
+        val body = buildJsonObject { put("type", "recovery"); put("email", email.trim()); put("token", code.trim()) }.toString()
+        val r = json.decodeFromString<AuthResponse>(Api.raw("POST", "/auth/v1/verify", body))
+        if (r.accessToken == null) throw ApiException(400, "کد درست نیست")
+        store.save(r)
+    }
+
+    suspend fun changePassword(newPassword: String) {
+        authed("PUT", "/auth/v1/user", buildJsonObject { put("password", newPassword) }.toString())
+    }
+
     suspend fun messages(): List<Message> {
         val s = authed("GET", "/rest/v1/messages?select=*&order=created_at.desc&limit=30")
         return json.decodeFromString(ListSerializer(Message.serializer()), s)
@@ -204,7 +281,28 @@ class Repo(private val store: SessionStore) {
         val oid = owner?.id
         val d = if (oid != null) optional<Map<LocalDate, DayLog>>(emptyMap()) { dayLogs(oid) } else emptyMap()
         val m = optional<List<Message>>(emptyList()) { messages() }
-        return with(days = d, inbox = m)
+        if (oid == null) return with(days = d, inbox = m)
+        // her own data, or (for a partner) what she shares: height/weight/water and the daily health log
+        val b = optional<Body?>(null) { body(oid) }
+        val h = optional<Map<LocalDate, HealthLog>>(emptyMap()) { healthLogs(oid) }
+        return with(days = d, inbox = m, body = b, health = h)
+    }
+
+    // ------------------------------------------------------------------ خونه‌مون (supabase/migrations_007_house.sql)
+    private suspend fun houseRpc(fn: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): HouseState {
+        val body = buildJsonObject { put("p_day", LocalDate.now().toString()); extra() }.toString()
+        return json.decodeFromString(HouseState.serializer(), authed("POST", "/rest/v1/rpc/$fn", body))
+    }
+
+    suspend fun houseGet() = houseRpc("home_get")
+    /** kind: login | log | msg. The server decides how many coins that is worth. */
+    suspend fun houseReward(kind: String) = houseRpc("home_reward") { put("p_kind", kind) }
+    suspend fun houseBuy(item: String) = houseRpc("home_buy") { put("p_item", item) }
+    suspend fun houseSell(item: String) = houseRpc("home_sell") { put("p_item", item) }
+    suspend fun houseTheme(item: String) = houseRpc("home_theme") { put("p_item", item) }
+    suspend fun houseRemove(uid: String) = houseRpc("home_remove") { put("p_uid", uid) }
+    suspend fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseRpc("home_put") {
+        put("p_uid", uid); put("p_item", item); put("p_x", x); put("p_z", z); put("p_r", r)
     }
 
     // ---- offline queue
@@ -217,6 +315,8 @@ class Repo(private val store: SessionStore) {
             "day" -> setDay(LocalDate.parse(op.day!!), op.on)
             "days" -> addDays(op.days.map { LocalDate.parse(it) })
             "daylog" -> upsertDayLog(json.decodeFromString(DayLog.serializer(), op.payload!!))
+            "health" -> upsertHealth(json.decodeFromString(HealthLog.serializer(), op.payload!!))
+            "body" -> upsertBody(json.decodeFromString(Body.serializer(), op.payload!!))
             "profile" -> updateProfile(json.parseToJsonElement(op.payload!!) as JsonObject)
             "msg" -> sendMessage(op.pairId!!, op.toId!!, op.payload!!)
         }
