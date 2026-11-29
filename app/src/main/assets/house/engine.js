@@ -393,7 +393,9 @@
       if (h.age > 1.6) { scene.remove(h.m); hearts.splice(k, 1); }
     }
     renderer.render(scene, camera);
+    if (!firstFrame) { firstFrame = true; post({ t: 'frame' }); }
   }
+  var firstFrame = false;
 
   // ------------------------------------------------------------------ thumbnails (rendered with the same builders)
   function thumbs(only) {
@@ -443,7 +445,11 @@
       (cfg.items || cfg.catalog || []).forEach(function (e) { CAT[e.id] = e; });
       names = cfg.names || names;
       canvas = document.getElementById('c');
-      renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+      try { renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true }); }
+      catch (e1) { renderer = new T.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false }); } // plainer context for weak GPUs
+      var gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (!(gl.getContextAttributes() || {}).alpha) renderer.setClearColor(0xffeaf2, 1);
+      post({ t: 'gl', m: (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'gpu') + ' | ' + gl.getParameter(gl.VERSION) });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
       scene = new T.Scene(); camera = new T.PerspectiveCamera(30, 1, 0.5, 120);
