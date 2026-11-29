@@ -65,10 +65,17 @@ object Api {
         m.contains("at least", true) && m.contains("password", true) -> "رمز عبور باید حداقل ۶ کاراکتر باشه"
         m.contains("valid email", true) || m.contains("invalid format", true) -> "ایمیل معتبر نیست"
         m.contains("invalid_code") -> "این کد وجود نداره"
-        m.contains("self_code") -> "این کد خودته 😅"
+        m.contains("self_code") -> "این کد خودته"
         m.contains("too_many_attempts") -> "تلاش‌های زیاد؛ چند دقیقه‌ی دیگه دوباره امتحان کن"
         m.contains("Email not confirmed", true) -> "تایید ایمیل در Supabase فعاله؛ غیرفعالش کن"
         m.contains("rate limit", true) -> "کمی صبر کن و دوباره تلاش کن"
+        m.contains("not_enough_coins") -> "سکه‌ات کافی نیست"
+        m.contains("no_pair") -> "برای خونه‌مون اول باید به پارتنرت وصل بشی"
+        m.contains("not_owned") -> "این وسیله رو هنوز نخریدی"
+        m.contains("already_owned") -> "این رو قبلاً خریدی"
+        m.contains("nothing_to_sell") -> "چیزی برای فروش نیست؛ اول وسیله رو جمع کن"
+        m.contains("too_many") -> "از این وسیله به اندازه‌ی کافی داری"
+        m.contains("Could not find the function", true) && m.contains("home_") -> "برای خونه‌مون باید migrations_007_house.sql رو توی Supabase اجرا کنی"
         else -> m.take(140)
     }
 }
