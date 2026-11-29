@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -53,8 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.imhamid.period.data.Snapshot
 import dev.imhamid.period.engine.CycleEngine
+import dev.imhamid.period.engine.Phase
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 private class CycleStats(val avgPeriod: Int?, val avgCycle: Int?, val rows: List<CycleRow>)
@@ -393,6 +398,9 @@ fun MyCyclesScreen(vm: AppVM) {
     val isHer = s.me.role == "her"
     val cs = remember(s.logs, s.owner) { cycleStats(s) }
     var filter by remember { mutableIntStateOf(0) }
+    val today = rememberToday()
+    val pms = s.owner?.pmsDays ?: 5
+    val maxDays = remember(cs, today) { max(28, cs.rows.maxOfOrNull { historyDays(it, today) } ?: 28) }
     Page {
         TopBar("چرخه‌های من", onBack = { vm.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -408,46 +416,124 @@ fun MyCyclesScreen(vm: AppVM) {
             }
             if (isHer) ReportPanel(vm, s)
             Panel {
-                Txt("تاریخچه", 18.sp, FontWeight.Bold)
+                Txt("تاریخچه‌ی چرخه‌ها", 18.sp, FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val names = listOf("همه", "پریود", "تخمک‌گذاری", "باروری")
                     items(names.size) { i -> FilterChip(names[i], filter == i) { filter = i } }
                 }
                 Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(Phase.MENSTRUAL, Phase.FERTILE, Phase.OVULATION, Phase.PMS).forEach { LegendDot(phaseColor(it), Fa.phaseName(it)) }
+                }
+                Spacer(Modifier.height(12.dp))
                 if (cs.rows.isEmpty()) Txt("هنوز پریودی ثبت نشده.", 14.sp, color = C.Muted)
-                cs.rows.forEach { r -> CycleHistoryRow(r, filter); Spacer(Modifier.height(14.dp)) }
+                cs.rows.forEachIndexed { i, r ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(C.Line))
+                    CycleHistoryRow(r, filter, maxDays, today, pms)
+                }
+                if (isHer) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.SurfaceAlt).pressable { vm.push(Screen.EditPeriod) }.padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = C.Pink, modifier = Modifier.size(18.dp))
+                        Txt("ثبت چرخه‌ی قبلی", 14.sp, FontWeight.Medium, C.Pink, Modifier.padding(start = 6.dp))
+                    }
+                }
             }
+            CycleLengthPanel(cs.rows)
             Spacer(Modifier.height(8.dp))
         }
     }
 }
 
+/** Number of days shown for a cycle: its real length, or the days so far for the open one. */
+private fun historyDays(r: CycleRow, today: LocalDate): Int =
+    r.cycleLen ?: (ChronoUnit.DAYS.between(r.start, today).toInt() + 1).coerceAtLeast(1)
+
+private fun historyPhase(r: CycleRow, idx: Int, pms: Int): Phase {
+    val ov = r.ovulationOffset + 1
+    val fertileStart = max(ov - 5, r.periodLen + 1)
+    return when {
+        idx <= r.periodLen -> Phase.MENSTRUAL
+        idx == ov -> Phase.OVULATION
+        idx in fertileStart..(ov + 1) -> Phase.FERTILE
+        r.cycleLen != null && idx > r.cycleLen - pms -> Phase.PMS
+        idx < ov -> Phase.FOLLICULAR
+        else -> Phase.LUTEAL
+    }
+}
+
+/** One cycle as a row of day capsules coloured by phase (same widths for every row, so lengths compare at a glance). */
 @Composable
-private fun CycleHistoryRow(r: CycleRow, filter: Int) {
-    val end = r.start.plusDays(r.periodLen - 1L)
-    val len = r.cycleLen
+private fun CycleHistoryRow(r: CycleRow, filter: Int, maxDays: Int, today: LocalDate, pms: Int) {
+    val n = historyDays(r, today)
     Column {
-        Row(Modifier.fillMaxWidth()) {
-            Txt("${Fa.date(r.start, "d MMM")} – ${Fa.date(end, "d MMM yyyy")}", 14.sp, FontWeight.Medium, modifier = Modifier.weight(1f))
-            Txt(if (len != null) Fa.n(len) else "در جریان", 14.sp, FontWeight.Bold, C.Muted)
-        }
-        Spacer(Modifier.height(6.dp))
-        val total = (len ?: 28).toFloat()
-        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(C.Track.copy(alpha = 0.6f))) {
-            Row(Modifier.fillMaxSize()) {
-                val periodW = r.periodLen / total
-                val fStart = (r.ovulationOffset - 5).coerceAtLeast(r.periodLen)
-                val fEnd = r.ovulationOffset + 1
-                if (filter == 0 || filter == 1) Box(Modifier.weight(periodW.coerceIn(0.05f, 0.9f)).fillMaxSize().clip(RoundedCornerShape(7.dp)).background(C.Period), contentAlignment = Alignment.Center) {
-                    Txt(Fa.n(r.periodLen), 9.sp, FontWeight.Bold, Color.White, lineHeight = 10.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (r.cycleLen != null) Txt("${Fa.n(r.cycleLen)} روز", 16.sp, FontWeight.Bold)
+            else {
+                Txt("چرخه‌ی فعلی", 16.sp, FontWeight.Bold)
+                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(PhasePal.Follicular.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 1.dp)) {
+                    Txt("${Fa.n(n)} روز", 12.sp, FontWeight.Medium, lineHeight = 16.sp)
                 }
-                val gap = ((fStart - r.periodLen) / total).coerceAtLeast(0f)
-                if (gap > 0f) Spacer(Modifier.weight(gap))
-                val fw = ((fEnd - fStart + 1) / total).coerceIn(0.04f, 0.5f)
-                if (filter != 1) Box(Modifier.weight(fw).fillMaxSize().clip(RoundedCornerShape(7.dp)).background(if (filter == 2) C.Orange else C.Ovulation))
-                val rest = (1f - periodW - gap - fw).coerceAtLeast(0.01f)
-                Spacer(Modifier.weight(rest))
+            }
+        }
+        Txt("شروع ${Fa.date(r.start, "d MMMM")}", 13.sp, color = C.Muted)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.SurfaceAlt).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            for (i in 1..n) {
+                val ph = historyPhase(r, i, pms)
+                val on = when (filter) {
+                    1 -> ph == Phase.MENSTRUAL
+                    2 -> ph == Phase.OVULATION
+                    3 -> ph == Phase.FERTILE
+                    else -> true
+                }
+                Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(50)).background(phaseColor(ph).copy(alpha = if (on) 1f else 0.18f)))
+            }
+            if (maxDays > n) Spacer(Modifier.weight((maxDays - n).toFloat()))
+        }
+    }
+}
+
+/** Bar chart of the last (up to 10) finished cycle lengths. */
+@Composable
+private fun CycleLengthPanel(rows: List<CycleRow>) {
+    val lens = rows.mapNotNull { it.cycleLen }.take(10).reversed()
+    if (lens.isEmpty()) return
+    val lo = lens.min()
+    val hi = lens.max()
+    val normal = lens.all { it in 21..35 }
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt("طول چرخه", 18.sp, FontWeight.Bold)
+                Txt(if (lo == hi) "${Fa.n(lo)} روز" else "${Fa.n(lo)} تا ${Fa.n(hi)} روز", 13.sp, color = C.Muted)
+            }
+            val chip = if (normal) C.Green else C.Orange
+            Row(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(chip.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (normal) Icon(Icons.Rounded.Check, null, tint = chip, modifier = Modifier.size(14.dp))
+                Txt(if (normal) "نرمال" else "خارج از ۲۱ تا ۳۵", 12.sp, FontWeight.Medium, chip, Modifier.padding(start = if (normal) 4.dp else 0.dp), lineHeight = 16.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            lens.forEach { l ->
+                val frac = if (hi == lo) 0.7f else 0.4f + 0.6f * (l - lo) / (hi - lo).toFloat()
+                Column(Modifier.width(22.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(C.SurfaceAlt), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(frac).clip(RoundedCornerShape(11.dp)).background(C.Pink))
+                    }
+                    Txt(Fa.n(l), 11.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp), lineHeight = 14.sp)
+                }
             }
         }
     }
