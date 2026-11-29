@@ -11,6 +11,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<script>window.onerror=function(m,s,l){try{Android.post(JSON.stringify({t:"error",m:m+" @"+String(s||"").split("/").pop()+":"+l}))}catch(e){}};</script>
 <script src="three.min.js"></script>
 <script src="house.js"></script>
 <script src="engine.js"></script>
