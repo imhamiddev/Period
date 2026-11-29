@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Cottage
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Person
@@ -38,6 +39,7 @@ private class TabDef(val label: String, val icon: ImageVector)
 private val tabs = listOf(
     TabDef("خانه", Icons.Rounded.Home),
     TabDef("تقویم", Icons.Rounded.CalendarMonth),
+    TabDef("خونه‌مون", Icons.Rounded.Cottage),
     TabDef("ترکر", Icons.Rounded.Insights),
     TabDef("حساب", Icons.Rounded.Person),
 )
@@ -58,7 +60,8 @@ fun HomeScreen(vm: AppVM) {
                     when (t) {
                         0 -> HomeTab(vm)
                         1 -> CalendarTab(vm)
-                        2 -> TrackerTab(vm)
+                        2 -> HouseTab(vm)
+                        3 -> TrackerTab(vm)
                         else -> AccountTab(vm)
                     }
                 }

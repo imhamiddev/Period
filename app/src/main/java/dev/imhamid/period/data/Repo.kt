@@ -288,6 +288,23 @@ class Repo(private val store: SessionStore) {
         return with(days = d, inbox = m, body = b, health = h)
     }
 
+    // ------------------------------------------------------------------ خونه‌مون (supabase/migrations_007_house.sql)
+    private suspend fun houseRpc(fn: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): HouseState {
+        val body = buildJsonObject { put("p_day", LocalDate.now().toString()); extra() }.toString()
+        return json.decodeFromString(HouseState.serializer(), authed("POST", "/rest/v1/rpc/$fn", body))
+    }
+
+    suspend fun houseGet() = houseRpc("home_get")
+    /** kind: login | log | msg. The server decides how many coins that is worth. */
+    suspend fun houseReward(kind: String) = houseRpc("home_reward") { put("p_kind", kind) }
+    suspend fun houseBuy(item: String) = houseRpc("home_buy") { put("p_item", item) }
+    suspend fun houseSell(item: String) = houseRpc("home_sell") { put("p_item", item) }
+    suspend fun houseTheme(item: String) = houseRpc("home_theme") { put("p_item", item) }
+    suspend fun houseRemove(uid: String) = houseRpc("home_remove") { put("p_uid", uid) }
+    suspend fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseRpc("home_put") {
+        put("p_uid", uid); put("p_item", item); put("p_x", x); put("p_z", z); put("p_r", r)
+    }
+
     // ---- offline queue
     fun enqueue(op: PendingOp) = PendingQueue.add(store, op)
     fun pendingCount(): Int = PendingQueue.read(store).size
