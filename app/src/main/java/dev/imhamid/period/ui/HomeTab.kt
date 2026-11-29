@@ -105,7 +105,8 @@ fun HomeTab(vm: AppVM) {
             Panel(padding = 20.dp) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!isHer && owner != null) Txt("چرخه‌ی $name", 14.sp, color = C.Muted, modifier = Modifier.padding(bottom = 8.dp))
-                    LunarRing(engine, ov, size = 292.dp) { RingCenter(ov, isHer) }
+                    val mood = faceOfDay(s.days[today]) ?: faceOfPhase(ov?.phase)
+                    LunarRing(engine, ov, size = 300.dp, mood = mood) { RingCenter(ov, isHer) }
                     Spacer(Modifier.height(18.dp))
                     if (isHer) BigButton("ویرایش پریود", { vm.push(Screen.EditPeriod) }, Modifier.width(190.dp).height(46.dp))
                     else BigButton("ارسال پیام", { vm.push(Screen.Partner) }, Modifier.width(190.dp).height(46.dp))
@@ -252,29 +253,27 @@ fun HomeTab(vm: AppVM) {
 @Composable
 private fun RingCenter(ov: Overview?, isHer: Boolean) {
     if (ov == null || !ov.hasData) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.WaterDrop, null, tint = C.Pink, modifier = Modifier.size(30.dp))
-            Txt("هنوز داده‌ای نیست", 18.sp, FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            Txt(if (isHer) "اولین پریودت رو ثبت کن" else "منتظر اطلاعات چرخه", 13.sp, color = C.Muted)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
+            Txt("هنوز داده‌ای نیست", 17.sp, FontWeight.Bold, align = TextAlign.Center)
+            Txt(if (isHer) "اولین پریودت رو ثبت کن" else "منتظر اطلاعات چرخه", 13.sp, color = C.Muted, align = TextAlign.Center)
         }
         return
     }
     val inPeriod = ov.periodDay != null
     val day = ov.periodDay ?: ov.cycleDay ?: 1
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.WaterDrop, null, tint = phaseColor(ov.phase), modifier = Modifier.size(26.dp))
-        Txt(Fa.phaseName(ov.phase), 16.sp, color = C.Muted)
         Row(verticalAlignment = Alignment.Bottom) {
-            Txt(Fa.n(day), 76.sp, FontWeight.Bold, lineHeight = 84.sp)
-            Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp, bottom = 16.dp))
+            Txt(Fa.n(day), 54.sp, FontWeight.Bold, lineHeight = 60.sp)
+            Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
         }
+        Txt(Fa.phaseName(ov.phase), 15.sp, FontWeight.Medium, phaseColor(ov.phase).let { if (ov.phase == Phase.MENSTRUAL || ov.phase == Phase.PMS || ov.phase == Phase.LUTEAL) it else C.Text })
         val line = when {
             ov.lateDays > 0 -> "${Fa.n(ov.lateDays)} روز تأخیر"
             (ov.daysToOvulation ?: -1) >= 0 && ov.phase != Phase.OVULATION -> "تخمک‌گذاری · ${Fa.daysText(ov.daysToOvulation ?: 0)}"
             ov.daysToPeriod != null -> "پریود بعدی · ${Fa.daysText(ov.daysToPeriod)}"
             else -> Fa.phaseHint(ov.phase)
         }
-        Txt(line, 14.sp, color = C.Muted, align = TextAlign.Center)
+        Txt(line, 12.sp, color = C.Muted, align = TextAlign.Center, maxLines = 1)
     }
 }
 
@@ -284,9 +283,9 @@ private fun UpcomingPanel(ov: Overview) {
         Txt("پیش رو", 14.sp, color = C.Muted)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            ov.pmsStart?.let { d -> EventRow(C.Luteal, "شروع PMS", if (ov.inPms) "همین الان" else Fa.daysText(ov.daysToPms ?: 0), Fa.date(d)) }
+            ov.pmsStart?.let { d -> EventRow(phaseColor(Phase.PMS), "شروع PMS", if (ov.inPms) "همین الان" else Fa.daysText(ov.daysToPms ?: 0), Fa.date(d)) }
             ov.nextPeriod?.let { d -> EventRow(C.Period, "پریود بعدی", Fa.daysText(ov.daysToPeriod ?: 0), Fa.range(d, ov.variability)) }
-            ov.ovulation?.let { d -> EventRow(C.Ovulation, "تخمک‌گذاری", Fa.daysText(ov.daysToOvulation ?: 0), Fa.date(d)) }
+            ov.ovulation?.let { d -> EventRow(phaseColor(Phase.OVULATION), "تخمک‌گذاری", Fa.daysText(ov.daysToOvulation ?: 0), Fa.date(d)) }
         }
     }
 }
