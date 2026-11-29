@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,8 +116,13 @@ object HouseThumbs {
 private class HouseController {
     var web: WebView? = null
     var ready by mutableStateOf(false)
-    /** First thing that went wrong while the page started (shown instead of a blank screen). */
-    var error by mutableStateOf<String?>(null)
+    /** What went wrong while the page started (shown instead of a blank screen). */
+    val errors = mutableStateListOf<String>()
+    val warnings = mutableListOf<String>()
+    /** GPU / WebGL description reported by the page. */
+    var info by mutableStateOf("")
+
+    fun fail(m: String?) { val t = (m ?: "unknown").take(220); if (t !in errors && errors.size < 4) errors.add(t) }
 
     fun js(code: String) { web?.evaluateJavascript(code, null) }
     fun place(id: String) = js("House.place(${JsonPrimitive(id)})")
@@ -156,7 +162,8 @@ private fun handleMessage(vm: AppVM, ctl: HouseController, raw: String) {
         "put" -> vm.housePut(s("uid") ?: return, s("i") ?: return, d("x") ?: return, d("z") ?: return, (d("r") ?: 0.0).toInt())
         "remove" -> vm.houseRemove(s("uid") ?: return)
         "theme" -> vm.houseTheme(s("id") ?: return)
-        "error" -> if (ctl.error == null) ctl.error = s("m") ?: "unknown"
+        "error" -> ctl.fail(s("m"))
+        "gl" -> ctl.info = s("m") ?: ""
         "toast" -> vm.toast(s("m") ?: "")
         "thumb" -> HouseThumbs.put(s("id"), s("d"))
     }
@@ -170,9 +177,9 @@ fun HouseTab(vm: AppVM) {
 
     var reloadKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(reloadKey) {
-        ctl.ready = false; ctl.error = null
+        ctl.ready = false; ctl.errors.clear(); ctl.warnings.clear()
         delay(8000)
-        if (!ctl.ready && ctl.error == null) ctl.error = "timeout: the 3D page did not start"
+        if (!ctl.ready && ctl.errors.isEmpty()) ctl.fail("timeout: the 3D page did not start" + ctl.warnings.takeLast(2).joinToString("") { " | $it" })
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -204,12 +211,13 @@ fun HouseTab(vm: AppVM) {
                 Problem(vm.houseProblem ?: "", Modifier.align(Alignment.Center))
             } else {
                 key(reloadKey) { HouseWebView(vm, ctl, Modifier.fillMaxSize()) }
-                if (st == null && ctl.error == null) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
-                if (!ctl.ready && ctl.error != null) {
+                if (st == null && ctl.errors.isEmpty()) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
+                if (!ctl.ready && ctl.errors.isNotEmpty()) {
                     Panel(Modifier.align(Alignment.Center).padding(24.dp)) {
                         Txt("نمایش سه‌بعدی بالا نیومد", 17.sp, FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
-                        Txt(ctl.error ?: "", 12.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 18.sp)
+                        Txt(ctl.errors.joinToString("\n"), 12.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 18.sp)
+                        if (ctl.info.isNotEmpty()) Txt(ctl.info, 11.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), lineHeight = 16.sp)
                         Spacer(Modifier.height(12.dp))
                         BigButton("تلاش دوباره", { reloadKey++ }, Modifier.fillMaxWidth())
                     }
@@ -283,22 +291,28 @@ private fun HouseWebView(vm: AppVM, ctl: HouseController, modifier: Modifier) {
                 addJavascriptInterface(HouseBridge { handleMessage(vm, ctl, it) }, "Android")
                 webChromeClient = object : WebChromeClient() {
                     override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                        if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && ctl.error == null) {
-                            ctl.error = "${m.message()} (${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})"
+                        val where = "(${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})"
+                        when (m.messageLevel()) {
+                            ConsoleMessage.MessageLevel.ERROR -> ctl.fail("${m.message()} $where")
+                            ConsoleMessage.MessageLevel.WARNING -> if (ctl.warnings.size < 6) ctl.warnings.add("${m.message().take(90)} $where")
+                            else -> {}
                         }
                         return true
                     }
                 }
                 webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                        loader.shouldInterceptRequest(request.url)
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                        // the page has no icon; answering here keeps WebView from asking the (fake) host over the network
+                        if (request.url.path?.endsWith("favicon.ico") == true) return WebResourceResponse("image/x-icon", null, java.io.ByteArrayInputStream(ByteArray(0)))
+                        return loader.shouldInterceptRequest(request.url)
+                    }
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (ctl.error == null) ctl.error = "load error ${error.errorCode}: ${error.description} ${request.url.lastPathSegment}"
+                        if (request.isForMainFrame) ctl.fail("load error ${error.errorCode}: ${error.description} ${request.url.lastPathSegment}")
                     }
 
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                        ctl.error = "the WebView process stopped"
+                        ctl.fail("the WebView process stopped")
                         return true
                     }
 
