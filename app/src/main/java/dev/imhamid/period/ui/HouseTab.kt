@@ -1,21 +1,5 @@
 package dev.imhamid.period.ui
 
-import android.annotation.SuppressLint
-import android.graphics.BitmapFactory
-import android.os.Handler
-import android.os.Looper
-import android.view.View
-import android.webkit.ConsoleMessage
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebResourceError
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewCompat
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -23,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,10 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,134 +50,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import dev.imhamid.period.data.Api
 import dev.imhamid.period.data.HouseItem
 import dev.imhamid.period.data.HouseState
-import dev.imhamid.period.data.Placed
 import dev.imhamid.period.data.daily
 import dev.imhamid.period.data.missions
 import kotlinx.coroutines.delay
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
 
 private val CoinGold = Color(0xFFFFB300)
 
 private enum class HousePanel { None, Shop, Bag, Missions }
 
-/** Item pictures drawn by the 3D scene itself (see House.thumbs in engine.js) and kept for the shop. */
-object HouseThumbs {
-    val map = mutableStateMapOf<String, ImageBitmap>()
-
-    fun put(id: String?, dataUrl: String?) {
-        if (id == null || dataUrl == null) return
-        runCatching {
-            val bytes = android.util.Base64.decode(dataUrl.substringAfter(','), android.util.Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { map[id] = it.asImageBitmap() }
-        }
-    }
-}
-
-/** Talks to the page in the WebView. */
-private class HouseController {
-    var web: WebView? = null
-    var ready by mutableStateOf(false)
-    /** Retry uses a software layer: some GPUs/ROMs paint a hardware-layer WebView white. */
-    var software = false
-    /** True once the page has really drawn a frame (ready alone does not prove the WebView is visible). */
-    var drawn by mutableStateOf(false)
-    /** What went wrong while the page started (shown instead of a blank screen). */
-    val errors = mutableStateListOf<String>()
-    val warnings = mutableListOf<String>()
-    /** GPU / WebGL description reported by the page. */
-    var info by mutableStateOf("")
-    /** Which WebView app renders the page (an old one may not understand the 3D code). */
-    var webView by mutableStateOf("")
-
-    fun fail(m: String?) { val t = (m ?: "unknown").take(220); if (t !in errors && errors.size < 4) errors.add(t) }
-
-    fun js(code: String) { web?.evaluateJavascript(code, null) }
-    fun place(id: String) = js("House.place(${JsonPrimitive(id)})")
-    fun rotate() = js("House.rotate()")
-    fun store() = js("House.store()")
-    fun deselect() = js("House.deselect()")
-    fun hearts() = js("House.hearts()")
-
-    fun push(st: HouseState) {
-        if (!ready) return
-        val o = buildJsonObject {
-            put("layout", Api.json.encodeToJsonElement(MapSerializer(String.serializer(), Placed.serializer()), st.layout))
-            put("theme", JsonObject(st.theme.mapValues { JsonPrimitive(it.value) }))
-        }
-        js("House.setState($o)")
-    }
-}
-
-private class HouseBridge(private val onMessage: (String) -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
-
-    @JavascriptInterface
-    fun post(s: String) { main.post { onMessage(s) } }
-}
-
-private fun handleMessage(vm: AppVM, ctl: HouseController, raw: String) {
-    val o = runCatching { Api.json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
-    fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
-    fun d(k: String) = (o[k] as? JsonPrimitive)?.doubleOrNull
-    when (s("t")) {
-        "ready" -> {
-            ctl.ready = true
-            vm.house?.let { ctl.push(it) }
-            if (HouseThumbs.map.size < vm.houseCatalog.items.size) ctl.js("House.thumbs()")
-        }
-        "sel" -> vm.houseSel = s("uid")?.let { it to (s("id") ?: "") }
-        "put" -> vm.housePut(s("uid") ?: return, s("i") ?: return, d("x") ?: return, d("z") ?: return, (d("r") ?: 0.0).toInt())
-        "remove" -> vm.houseRemove(s("uid") ?: return)
-        "theme" -> vm.houseTheme(s("id") ?: return)
-        "error" -> ctl.fail(s("m"))
-        "gl" -> ctl.info = s("m") ?: ""
-        "frame" -> ctl.drawn = true
-        "toast" -> vm.toast(s("m") ?: "")
-        "thumb" -> HouseThumbs.put(s("id"), s("d"))
-    }
+/** Buttons talk to the native scene. */
+private class HouseController(vm: AppVM) {
+    val scene = HouseSceneState(vm)
+    fun place(id: String) = scene.place(id)
+    fun rotate() = scene.rotate()
+    fun store() = scene.store()
+    fun deselect() = scene.setSel(null)
 }
 
 @Composable
 fun HouseTab(vm: AppVM) {
     val st = vm.house
-    val ctl = remember { HouseController() }
+    val ctx = LocalContext.current
+    val ctl = remember { HouseLooks.load(ctx); HouseController(vm) }
     var panel by remember { mutableStateOf(HousePanel.None) }
 
-    var reloadKey by remember { mutableIntStateOf(0) }
-    ctl.software = reloadKey % 2 == 1
-    LaunchedEffect(reloadKey) {
-        ctl.ready = false; ctl.drawn = false; ctl.errors.clear(); ctl.warnings.clear()
-        delay(8000)
-        if (!ctl.ready && ctl.errors.isEmpty()) ctl.fail("timeout: the 3D page did not start" + ctl.warnings.takeLast(2).joinToString("") { " | $it" })
-        else if (ctl.ready && !ctl.drawn && ctl.errors.isEmpty()) ctl.fail("the 3D page started but never drew a frame (blank WebView)")
-    }
     LaunchedEffect(Unit) {
         while (true) {
             vm.houseRefresh()
             delay(6000) // both of you see each other's changes within a few seconds
         }
     }
-    LaunchedEffect(vm.house, vm.houseEpoch) { vm.house?.let { ctl.push(it) } }
-    LaunchedEffect(vm.houseBurst) { if (vm.houseBurst > 0) ctl.hearts() }
+    LaunchedEffect(vm.house, vm.houseEpoch) { vm.house?.let { ctl.scene.push(it) } }
+    LaunchedEffect(vm.houseBurst) { if (vm.houseBurst > 0) ctl.scene.burst++ }
     DisposableEffect(Unit) { onDispose { vm.houseSel = null } }
 
     val shownCoins by animateIntAsState(st?.coins ?: 0, tween(700), label = "coins")
@@ -220,18 +110,8 @@ fun HouseTab(vm: AppVM) {
             if (st == null && vm.houseProblem != null) {
                 Problem(vm.houseProblem ?: "", Modifier.align(Alignment.Center))
             } else {
-                key(reloadKey) { HouseWebView(vm, ctl, Modifier.fillMaxSize()) }
-                if (st == null && ctl.errors.isEmpty()) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
-                if ((!ctl.ready || !ctl.drawn) && ctl.errors.isNotEmpty()) {
-                    Panel(Modifier.align(Alignment.Center).padding(24.dp)) {
-                        Txt("نمایش سه‌بعدی بالا نیومد", 17.sp, FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(6.dp))
-                        Txt(ctl.errors.joinToString("\n"), 12.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 18.sp)
-                        if (ctl.webView.isNotEmpty() || ctl.info.isNotEmpty()) Txt(listOf(ctl.webView, ctl.info).filter { it.isNotEmpty() }.joinToString("\n"), 11.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), lineHeight = 16.sp)
-                        Spacer(Modifier.height(12.dp))
-                        BigButton("تلاش دوباره", { reloadKey++ }, Modifier.fillMaxWidth())
-                    }
-                }
+                HouseSceneView(ctl.scene, Modifier.fillMaxSize())
+                if (st == null) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     if (st != null) {
                         AnimatedVisibility(
@@ -275,79 +155,6 @@ private fun Problem(msg: String, modifier: Modifier) {
         Spacer(Modifier.height(6.dp))
         Txt(msg, 14.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
-}
-
-// ---------------------------------------------------------------------- the 3D view
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun HouseWebView(vm: AppVM, ctl: HouseController, modifier: Modifier) {
-    val ctx = LocalContext.current
-    val catalogJs = remember { ctx.assets.open("house/catalog.json").bufferedReader().use { it.readText() } }
-    val dark = C.dark
-    AndroidView(
-        modifier = modifier,
-        factory = { c ->
-            // assets are served from https://appassets.androidplatform.net/ (works on every WebView; file:// access is restricted on newer ones)
-            ctl.webView = WebViewCompat.getCurrentWebViewPackage(c)?.let { "WebView ${it.versionName}" } ?: "WebView ?"
-            val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
-            WebView(c).apply {
-                overScrollMode = View.OVER_SCROLL_NEVER
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                // Transparent, so the pink gradient behind shows (never a white block) while/if the page is not drawn.
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setLayerType(if (ctl.software) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.setSupportZoom(false)
-                settings.builtInZoomControls = false
-                addJavascriptInterface(HouseBridge { handleMessage(vm, ctl, it) }, "Android")
-                webChromeClient = object : WebChromeClient() {
-                    override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                        val where = "(${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})"
-                        when (m.messageLevel()) {
-                            ConsoleMessage.MessageLevel.ERROR -> ctl.fail("${m.message()} $where")
-                            ConsoleMessage.MessageLevel.WARNING -> if (ctl.warnings.size < 6) ctl.warnings.add("${m.message().take(90)} $where")
-                            else -> {}
-                        }
-                        return true
-                    }
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                        // the page has no icon; answering here keeps WebView from asking the (fake) host over the network
-                        if (request.url.path?.endsWith("favicon.ico") == true) return WebResourceResponse("image/x-icon", null, java.io.ByteArrayInputStream(ByteArray(0)))
-                        return loader.shouldInterceptRequest(request.url)
-                    }
-
-                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) ctl.fail("load error ${error.errorCode}: ${error.description} ${request.url.lastPathSegment}")
-                    }
-
-                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                        ctl.fail("the WebView process stopped")
-                        return true
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        val bg = if (dark) "linear-gradient(180deg,#2a1d26,#1b1b22)" else "linear-gradient(180deg,#ffeaf2,#fff4e8)"
-                        view.evaluateJavascript(
-                            "try{document.body.style.background='$bg';House.init($catalogJs)}catch(e){Android.post(JSON.stringify({t:'error',m:String(e)}))}",
-                            null,
-                        )
-                    }
-                }
-                ctl.web = this
-                loadUrl("https://appassets.androidplatform.net/assets/house/index.html")
-            }
-        },
-        onRelease = { w ->
-            w.removeJavascriptInterface("Android")
-            ctl.web = null
-            ctl.ready = false
-            w.destroy()
-        },
-    )
 }
 
 // ---------------------------------------------------------------------- bottom bars
@@ -410,9 +217,8 @@ private fun PanelHeader(title: String, onClose: () -> Unit) {
 
 @Composable
 private fun Thumb(id: String, size: Int = 72) {
-    val img = HouseThumbs.map[id]
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(16.dp)).background(C.SurfaceAlt), contentAlignment = Alignment.Center) {
-        if (img != null) Image(img, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(6.dp)) { drawThumb(id) }
     }
 }
 
