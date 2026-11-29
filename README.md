@@ -46,3 +46,9 @@ Both partners see the same room and can rearrange it at the same time (it refres
 - **Shop**: `assets/house/catalog.json` is the single source of items and prices. After changing it run `python3 supabase/gen_house_sql.py` (a unit test fails if the SQL and the catalog disagree).
 - **Coins** (the shared pot; the server decides every amount, see `supabase/migrations_007_house.sql`): daily login 10 + 2 per streak day (max 14) and +50 every 7th day, daily log 6, message / quick reaction 2 (5 a day each). Shared missions of the day: both opened the app +12, both sent something +15, one logged and the other sent +20.
 - **Setup**: run `supabase/migrations_007_house.sql` once in the SQL editor (safe to re-run). The room is only available once the two of you are connected.
+
+## خانه‌ی ۳بعدی (Pastel Cozy Isometric Diorama)
+
+طراحی اتاق در Spline ساخته شد («Period Cozy Room») و همان زبان بصری (دیوار صورتی/یاسی، کف چوبی، تریم کرم، آباژورهای گرم، فرش و وسایل نرم) به‌صورت نیتیو با Compose Canvas در `ui/HouseArt.kt` پیاده شده است.
+Spline خروجی Kotlin ندارد و WebView قبلاً روی بعضی گوشی‌ها صفحه‌ی سفید می‌داد؛ برای همین رندر نیتیو مانده و فقط لایه‌ی طراحی عوض شد.
+منطق سکه، فروشگاه، موجودی، چیدمان و ذخیره‌سازی (`HouseState`, `catalog.json`, Supabase) دست‌نخورده است.
