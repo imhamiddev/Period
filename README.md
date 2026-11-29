@@ -22,3 +22,27 @@ Minimal period / PMS tracker for Android. Her logs the cycle; her partner gets g
 
 ## Tests
 `gradle :app:testDebugUnitTest`
+
+
+## Lunari redesign
+
+Light theme only, one accent colour (magenta), Persian/RTL, Jalali calendar, Material icons (no emoji in the UI).
+
+- Bottom bar: Home / Calendar / خونه‌مون / Tracker / Account.
+- Home: cycle dial, phase carousel + phase pages, edit-period calendar.
+- Calendar: every day filled with its phase colour (period, follicular, fertile, ovulation, luteal, PMS) with a face for the partner's mood of that day, legend, add log (flow, symptoms, moods, contraception, note, weight, temperature, water).
+- Tracker: log counts, my cycles, weight / BMI / temperature / water charts. Her partner sees the Health tab too.
+- Account: personal info, units, cycle settings, reminder, notifications, partner & messages, security (app lock, password), help.
+- Sign up / sign in / password reset by e-mail code, 7-step setup.
+
+Run `supabase/migrations_006_lunari.sql` before installing (it is safe to re-run). Visibility: flow, symptoms, moods, weight, temperature, water and height/weight are shared with her connected partner while sharing is on; medicines, notes, birth date and phone are only hers.
+
+## خونه‌مون (our home)
+
+A small 3D game for a connected pair: decorate the inside of a shared room with furniture bought with coins.
+Both partners see the same room and can rearrange it at the same time (it refreshes every few seconds).
+
+- **3D**: [three.js](https://threejs.org) r149 (MIT, bundled as `app/src/main/assets/house/three.min.js`) in a WebView. There are no model files: every piece is built from primitives in `house.js`, thumbnails are rendered by the same code.
+- **Shop**: `assets/house/catalog.json` is the single source of items and prices. After changing it run `python3 supabase/gen_house_sql.py` (a unit test fails if the SQL and the catalog disagree).
+- **Coins** (the shared pot; the server decides every amount, see `supabase/migrations_007_house.sql`): daily login 10 + 2 per streak day (max 14) and +50 every 7th day, daily log 6, message / quick reaction 2 (5 a day each). Shared missions of the day: both opened the app +12, both sent something +15, one logged and the other sent +20.
+- **Setup**: run `supabase/migrations_007_house.sql` once in the SQL editor (safe to re-run). The room is only available once the two of you are connected.
