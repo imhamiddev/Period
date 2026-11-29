@@ -391,10 +391,10 @@ class HouseSceneState(private val vm: AppVM) {
         }
         theme = st.theme
         val s = sel
-        if (s != null && s !in items) setSel(null)
+        if (s != null && s !in items) select(null)
     }
 
-    fun setSel(uid: String?) {
+    fun select(uid: String?) {
         sel = uid
         vm.houseSel = if (uid == null) null else (uid to (items[uid]?.i ?: ""))
     }
@@ -469,7 +469,7 @@ class HouseSceneState(private val vm: AppVM) {
         val uid = "u" + System.currentTimeMillis().toString(36).takeLast(5) + (uidSeq++).toString(36)
         items[uid] = spot
         touch(uid)
-        setSel(uid)
+        select(uid)
         vm.housePut(uid, id, spot.x, spot.z, spot.r)
     }
 
@@ -499,7 +499,7 @@ class HouseSceneState(private val vm: AppVM) {
         val uid = sel ?: return
         items.remove(uid)
         touch(uid)
-        setSel(null)
+        select(null)
         vm.houseRemove(uid)
     }
 
@@ -547,7 +547,7 @@ class HouseSceneState(private val vm: AppVM) {
         val u = hit(P, p)
         if (u == null) { downOnEmpty = true; return }
         downOnEmpty = false
-        setSel(u)
+        select(u)
         val pl = items[u] ?: return
         val (fx, fz) = P.floorAt(p.x, p.y)
         drag = HouseDrag(u, pl, (fx - pl.x).toFloat(), (fz - pl.z).toFloat())
@@ -580,7 +580,7 @@ class HouseSceneState(private val vm: AppVM) {
 
     fun up(moved: Boolean) {
         val dg = drag
-        if (dg == null) { if (downOnEmpty && !moved) setSel(null); downOnEmpty = false; return }
+        if (dg == null) { if (downOnEmpty && !moved) select(null); downOnEmpty = false; return }
         drag = null
         if (!moved) return
         val cur = items[dg.uid] ?: return
