@@ -117,6 +117,10 @@ object HouseThumbs {
 private class HouseController {
     var web: WebView? = null
     var ready by mutableStateOf(false)
+    /** Retry uses a software layer: some GPUs/ROMs paint a hardware-layer WebView white. */
+    var software = false
+    /** True once the page has really drawn a frame (ready alone does not prove the WebView is visible). */
+    var drawn by mutableStateOf(false)
     /** What went wrong while the page started (shown instead of a blank screen). */
     val errors = mutableStateListOf<String>()
     val warnings = mutableListOf<String>()
@@ -167,6 +171,7 @@ private fun handleMessage(vm: AppVM, ctl: HouseController, raw: String) {
         "theme" -> vm.houseTheme(s("id") ?: return)
         "error" -> ctl.fail(s("m"))
         "gl" -> ctl.info = s("m") ?: ""
+        "frame" -> ctl.drawn = true
         "toast" -> vm.toast(s("m") ?: "")
         "thumb" -> HouseThumbs.put(s("id"), s("d"))
     }
@@ -179,10 +184,12 @@ fun HouseTab(vm: AppVM) {
     var panel by remember { mutableStateOf(HousePanel.None) }
 
     var reloadKey by remember { mutableIntStateOf(0) }
+    ctl.software = reloadKey % 2 == 1
     LaunchedEffect(reloadKey) {
-        ctl.ready = false; ctl.errors.clear(); ctl.warnings.clear()
+        ctl.ready = false; ctl.drawn = false; ctl.errors.clear(); ctl.warnings.clear()
         delay(8000)
         if (!ctl.ready && ctl.errors.isEmpty()) ctl.fail("timeout: the 3D page did not start" + ctl.warnings.takeLast(2).joinToString("") { " | $it" })
+        else if (ctl.ready && !ctl.drawn && ctl.errors.isEmpty()) ctl.fail("the 3D page started but never drew a frame (blank WebView)")
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -215,7 +222,7 @@ fun HouseTab(vm: AppVM) {
             } else {
                 key(reloadKey) { HouseWebView(vm, ctl, Modifier.fillMaxSize()) }
                 if (st == null && ctl.errors.isEmpty()) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
-                if (!ctl.ready && ctl.errors.isNotEmpty()) {
+                if ((!ctl.ready || !ctl.drawn) && ctl.errors.isNotEmpty()) {
                     Panel(Modifier.align(Alignment.Center).padding(24.dp)) {
                         Txt("نمایش سه‌بعدی بالا نیومد", 17.sp, FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
@@ -287,7 +294,9 @@ private fun HouseWebView(vm: AppVM, ctl: HouseController, modifier: Modifier) {
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                // Transparent, so the pink gradient behind shows (never a white block) while/if the page is not drawn.
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setLayerType(if (ctl.software) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.setSupportZoom(false)
