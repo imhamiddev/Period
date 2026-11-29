@@ -2,6 +2,9 @@ package dev.imhamid.period.ui
 
 import android.content.Context
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -42,8 +45,8 @@ import kotlin.math.sin
  * Same data as before: catalog.json (looks) + HouseState.layout (what stands where).
  */
 
-private const val ROOM = 8
-private const val WALL_H = 4f
+internal const val ROOM = 8
+internal const val WALL_H = 4f
 private val PinkEdge = Color(0xFFE8417A)
 
 // ---------------------------------------------------------------------- looks (extra fields of catalog.json)
@@ -94,7 +97,7 @@ object HouseLooks {
 private fun Color.light(f: Float) = lerp(this, Color.White, f)
 private fun Color.dark(f: Float) = lerp(this, Color.Black, f)
 
-private fun heightOf(b: String): Float = when (b) {
+internal fun heightOf(b: String): Float = when (b) {
     "sofa" -> 0.6f; "armchair" -> 0.65f; "beanbag" -> 0.5f; "bed" -> 0.55f; "bookshelf" -> 1.8f
     "coffee_table" -> 0.4f; "counter" -> 0.95f; "desk" -> 0.8f; "desk_chair" -> 0.65f; "dining_table" -> 0.8f
     "floor_lamp" -> 1.7f; "fridge" -> 1.9f; "nightstand" -> 0.65f; "plant_big" -> 1.4f; "plant_small" -> 0.6f
@@ -105,48 +108,7 @@ private fun heightOf(b: String): Float = when (b) {
 
 private fun isDeco(b: String) = b == "plant_big" || b == "plant_small" || b == "floor_lamp" || b == "cat" || b == "teddy" || b == "gift_box"
 
-private fun baseColor(b: String): Color = when (b) {
-    "bookshelf", "wardrobe", "chair_wood" -> Color(0xFFC58F5A)
-    "coffee_table", "dining_table", "nightstand", "desk" -> Color(0xFFD9A870)
-    "counter" -> Color(0xFFF5EFE8)
-    "fridge" -> Color(0xFFECEFF1)
-    "tv_stand" -> Color(0xFF546E7A)
-    "aquarium" -> Color(0xFF81D4FA)
-    "floor_lamp" -> Color(0xFFFFE082)
-    "plant_big", "plant_small" -> Color(0xFFD7A07A)
-    "cat" -> Color(0xFFFFE0B2)
-    "teddy" -> Color(0xFFD7B59A)
-    "gift_box" -> Color(0xFFEF5350)
-    else -> Color(0xFFD9A870)
-}
-
-private fun emojiOf(b: String): String = when (b) {
-    "sofa", "armchair", "beanbag" -> "🛋"
-    "bed" -> "🛏"
-    "bookshelf", "wall_shelf" -> "📚"
-    "coffee_table" -> "☕"
-    "counter" -> "🍳"
-    "desk" -> "💻"
-    "desk_chair", "chair_wood" -> "🪑"
-    "dining_table" -> "🍽"
-    "floor_lamp" -> "💡"
-    "fridge" -> "❄"
-    "nightstand" -> "🕯"
-    "plant_big", "plant_small" -> "🌿"
-    "cat" -> "🐱"
-    "tv_stand" -> "📺"
-    "wardrobe" -> "🚪"
-    "aquarium" -> "🐠"
-    "gift_box" -> "🎁"
-    "teddy" -> "🐻"
-    "frame_art" -> "🖼"
-    "frame_heart" -> "❤"
-    "window_day" -> "🌤"
-    "wall_clock" -> "🕒"
-    else -> ""
-}
-
-private fun wallHeightOf(b: String): Float = when (b) {
+internal fun wallHeightOf(b: String): Float = when (b) {
     "frame_art" -> 1.2f; "frame_heart" -> 0.9f; "window_day" -> 1.6f; "wall_clock" -> 0.8f
     "wall_shelf" -> 0.35f; "mirror_round" -> 1.1f; "string_lights" -> 0.35f
     else -> 1f
@@ -179,7 +141,7 @@ private fun DrawScope.emoji(s: String, cx: Float, baseY: Float, size: Float, alp
     drawContext.canvas.nativeCanvas.drawText(s, cx, baseY, emojiPaint)
 }
 
-private fun polyPath(pts: List<Offset>): Path {
+internal fun polyPath(pts: List<Offset>): Path {
     val path = Path()
     path.moveTo(pts[0].x, pts[0].y)
     for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
@@ -187,7 +149,7 @@ private fun polyPath(pts: List<Offset>): Path {
     return path
 }
 
-private fun DrawScope.poly(pts: List<Offset>, c: Color) = drawPath(polyPath(pts), c)
+internal fun DrawScope.poly(pts: List<Offset>, c: Color) = drawPath(polyPath(pts), c)
 private fun DrawScope.polyStroke(pts: List<Offset>, c: Color, w: Float) = drawPath(polyPath(pts), c, style = Stroke(width = w))
 
 private fun DrawScope.box(P: Proj, x0: Float, z0: Float, x1: Float, z1: Float, h: Float, c: Color) {
@@ -196,122 +158,22 @@ private fun DrawScope.box(P: Proj, x0: Float, z0: Float, x1: Float, z1: Float, h
     poly(listOf(P.p(x0, z0, h), P.p(x1, z0, h), P.p(x1, z1, h), P.p(x0, z1, h)), c.light(0.25f))
 }
 
-private fun ellipse(P: Proj, cx: Float, cz: Float, rx: Float, rz: Float, h: Float): List<Offset> =
+internal fun ellipse(P: Proj, cx: Float, cz: Float, rx: Float, rz: Float, h: Float): List<Offset> =
     (0 until 36).map { k ->
         val t = (2.0 * PI * k / 36.0)
         P.p(cx + (cos(t) * rx).toFloat(), cz + (sin(t) * rz).toFloat(), h)
     }
 
-private fun DrawScope.floorThing(P: Proj, b: String, kind: String, c: Color?, c2: Color?, w: Float, d: Float, cx: Float, cz: Float, bad: Boolean) {
-    val x0 = cx - w / 2f; val x1 = cx + w / 2f; val z0 = cz - d / 2f; val z1 = cz + d / 2f
-    fun tint(col: Color) = if (bad) lerp(col, Color.Red, 0.5f) else col
-    if (kind == "rug") {
-        val a = tint(c ?: Color(0xFFF8BBD0)); val a2 = tint(c2 ?: a.dark(0.1f))
-        if (b == "rug_round") {
-            poly(ellipse(P, cx, cz, w / 2f, d / 2f, 0.02f), a)
-            poly(ellipse(P, cx, cz, w / 2f * 0.62f, d / 2f * 0.62f, 0.03f), a2)
-        } else {
-            poly(listOf(P.p(x0, z0, 0.02f), P.p(x1, z0, 0.02f), P.p(x1, z1, 0.02f), P.p(x0, z1, 0.02f)), a)
-            val m = 0.22f
-            poly(listOf(P.p(x0 + m, z0 + m, 0.03f), P.p(x1 - m, z0 + m, 0.03f), P.p(x1 - m, z1 - m, 0.03f), P.p(x0 + m, z1 - m, 0.03f)), a2)
-        }
-        return
-    }
-    val col = tint(c ?: baseColor(b))
-    val h = heightOf(b)
-    if (isDeco(b)) {
-        val m = 0.14f
-        box(P, x0 + m, z0 + m, x1 - m, z1 - m, 0.12f, col.light(0.3f))
-        val es = P.a * 2.1f
-        val top = P.p(cx, cz, 0.12f)
-        emoji(emojiOf(b), top.x, top.y + es * 0.1f, if (h > 1f) es * 1.5f else es)
-    } else {
-        box(P, x0, z0, x1, z1, h, col)
-        val es = P.a * (if (h > 1.2f) 1.5f else 1.25f)
-        val mid = P.p(cx, cz, h * (if (h > 1.2f) 0.6f else 1f))
-        emoji(emojiOf(b), mid.x, mid.y + es * 0.3f, es)
-    }
+internal fun DrawScope.floorThing(P: Proj, b: String, kind: String, c: Color?, c2: Color?, w: Float, d: Float, cx: Float, cz: Float, bad: Boolean, r: Int = 0) {
+    furniture(P, b, kind, c, c2, w, d, cx, cz, r, bad)
 }
 
-private fun DrawScope.wallThing(P: Proj, b: String, c: Color?, r: Int, along: Float, w: Float, y: Float, bad: Boolean) {
-    val a0 = along - w / 2f; val a1 = along + w / 2f
-    val wh = wallHeightOf(b)
-    val shade = if (r == 90) 0.08f else 0f
-    fun tint(col: Color): Color = (if (bad) lerp(col, Color.Red, 0.5f) else col).dark(shade)
-    fun quad(m: Float, ya: Float, yb: Float) = listOf(P.wall(r, a0 + m, ya), P.wall(r, a1 - m, ya), P.wall(r, a1 - m, yb), P.wall(r, a0 + m, yb))
-    fun oval(rx: Float, ry: Float) = (0 until 28).map { k ->
-        val t = 2.0 * PI * k / 28.0
-        P.wall(r, along + (cos(t) * rx).toFloat(), y + (sin(t) * ry).toFloat())
-    }
-    val mid = P.wall(r, along, y)
-    when (b) {
-        "wall_clock" -> {
-            poly(oval(w / 2f - 0.08f, wh / 2f), tint(Color.White))
-            polyStroke(oval(w / 2f - 0.08f, wh / 2f), tint(Color(0xFFB0A090)), 3f)
-            emoji(emojiOf(b), mid.x, mid.y + P.a * 0.3f, P.a * 0.9f)
-        }
-        "mirror_round" -> {
-            poly(oval(w / 2f - 0.08f, wh / 2f), tint(Color(0xFFD6F1FF)))
-            polyStroke(oval(w / 2f - 0.08f, wh / 2f), tint(Color.White), 5f)
-        }
-        "wall_shelf" -> {
-            poly(quad(0.05f, y - wh / 2f, y + wh / 2f), tint(Color(0xFFC58F5A)))
-            emoji(emojiOf(b), mid.x, mid.y - P.a * 0.1f, P.a * 0.9f)
-        }
-        "string_lights" -> {
-            val colors = listOf(Color(0xFFFFD54F), Color(0xFFF48FB1), Color(0xFF81D4FA), Color(0xFFA5D6A7), Color(0xFFFFAB91))
-            var prev: Offset? = null
-            for (k in 0..10) {
-                val t = k / 10f
-                val pt = P.wall(r, a0 + 0.1f + (w - 0.2f) * t, y + 0.15f - 0.3f * sin(t * PI.toFloat()))
-                prev?.let { drawLine(tint(Color(0xFF8D6E63)), it, pt, strokeWidth = 2f) }
-                prev = pt
-                if (k % 2 == 0) drawCircle(tint(colors[(k / 2) % colors.size]), radius = P.a * 0.1f, center = pt)
-            }
-        }
-        else -> { // frame_art, frame_heart, window_day
-            val frame = if (b == "window_day") (c ?: Color(0xFFF8BBD0)) else Color(0xFFFFFAF5)
-            val inner = when (b) { "window_day" -> Color(0xFFBFE6FF); "frame_heart" -> Color(0xFFF8BBD0); else -> Color(0xFFFFD1DC) }
-            poly(quad(0.06f, y - wh / 2f, y + wh / 2f), tint(frame))
-            poly(quad(0.16f, y - wh / 2f + 0.1f, y + wh / 2f - 0.1f), tint(inner))
-            emoji(emojiOf(b), mid.x, mid.y + P.a * 0.3f, P.a * 0.95f)
-        }
-    }
+internal fun DrawScope.wallThing(P: Proj, b: String, c: Color?, r: Int, along: Float, w: Float, y: Float, bad: Boolean) {
+    wallArt(P, b, c, r, along, w, y, bad)
 }
 
 private fun DrawScope.drawRoom(P: Proj, wall: Look?, floor: Look?) {
-    val R = ROOM.toFloat()
-    // floor
-    val fc = floor?.tcs?.takeIf { it.isNotEmpty() } ?: listOf(Color(0xFFE3B784), Color(0xFFD9A870))
-    val ft = floor?.tt ?: "planks"
-    for (i in 0 until ROOM) for (j in 0 until ROOM) {
-        val col = when (ft) {
-            "checker" -> fc[(i + j) % fc.size]
-            "planks" -> fc[j % fc.size]
-            "stone" -> fc[(i * 3 + j * 5) % fc.size]
-            else -> fc[0]
-        }
-        poly(listOf(P.p(i.toFloat(), j.toFloat()), P.p(i + 1f, j.toFloat()), P.p(i + 1f, j + 1f), P.p(i.toFloat(), j + 1f)), col)
-    }
-    val grid = Color(0x14000000)
-    for (k in 0..ROOM) {
-        drawLine(grid, P.p(k.toFloat(), 0f), P.p(k.toFloat(), R), strokeWidth = 1f)
-        drawLine(grid, P.p(0f, k.toFloat()), P.p(R, k.toFloat()), strokeWidth = 1f)
-    }
-    // walls
-    val wc = wall?.tcs?.takeIf { it.isNotEmpty() } ?: listOf(Color(0xFFFFF1E0))
-    val stripe = wall?.tt == "stripe"
-    for (k in 0 until ROOM) {
-        val cb = if (stripe) wc[k % wc.size] else wc[0]
-        poly(listOf(P.p(k.toFloat(), 0f), P.p(k + 1f, 0f), P.p(k + 1f, 0f, WALL_H), P.p(k.toFloat(), 0f, WALL_H)), cb)
-        poly(listOf(P.p(0f, k.toFloat()), P.p(0f, k + 1f), P.p(0f, k + 1f, WALL_H), P.p(0f, k.toFloat(), WALL_H)), cb.dark(0.07f))
-    }
-    val edge = Color(0x22000000)
-    drawLine(edge, P.p(0f, 0f), P.p(0f, 0f, WALL_H), strokeWidth = 3f)
-    drawLine(edge, P.p(0f, 0f, WALL_H), P.p(R, 0f, WALL_H), strokeWidth = 3f)
-    drawLine(edge, P.p(0f, 0f, WALL_H), P.p(0f, R, WALL_H), strokeWidth = 3f)
-    drawLine(edge, P.p(0f, 0f), P.p(R, 0f), strokeWidth = 3f)
-    drawLine(edge, P.p(0f, 0f), P.p(0f, R), strokeWidth = 3f)
+    drawDioramaRoom(P, wall, floor)
 }
 
 /** Picture of an item for the shop / bag (also used when the item is a wall colour or a floor). */
@@ -351,6 +213,7 @@ internal fun DrawScope.drawThumb(id: String) {
     val ox = ox0 + s / 2f - (w - d) / 2f * a
     val oy = oy0 + (s - ((w + d) * a * 0.5f + h * a * 0.95f)) / 2f + h * a * 0.95f + (if (isDeco(l.b)) a * 0.2f else 0f)
     val P = Proj(a, ox, oy)
+    itemShadow(P, l.kind, l.b, w, d, w / 2f, d / 2f)
     floorThing(P, l.b, l.kind, l.c, l.c2, w, d, w / 2f, d / 2f, false)
 }
 
@@ -592,15 +455,26 @@ class HouseSceneState(private val vm: AppVM) {
     }
 
     // ---- drawing
-    fun draw(ds: DrawScope) {
+    fun draw(ds: DrawScope, time: Float = 0f) {
         with(ds) {
             w = size.width; h = size.height
+            HouseAnim.t = time
             val P = proj()
-            drawRoom(P, HouseLooks.of(theme["wall"] ?: "wall_cream"), HouseLooks.of(theme["floor"] ?: "floor_wood"))
+            val wallId = theme["wall"]
+            val floorId = theme["floor"]
+            drawRoom(P, wallId?.let { HouseLooks.of(it) }, floorId?.let { HouseLooks.of(it) })
             val stroke = 3.dp.toPx()
             val snapshot = items.entries.map { it.key to it.value }
             val dg = drag
             fun bad(u: String) = dg != null && dg.uid == u && !dg.valid
+            // gentle bounce for the selected piece, a clear lift while it is being dragged
+            fun lift(u: String): Float = when {
+                dg != null && dg.uid == u -> 0.28f
+                u == sel -> 0.05f + 0.05f * (0.5f + 0.5f * sin(time * 3.2f))
+                else -> 0f
+            }
+            val pulse = 0.55f + 0.35f * (0.5f + 0.5f * sin(time * 4f))
+            val edgeC = PinkEdge.copy(alpha = pulse + 0.1f)
             // wall things, then rugs, then furniture back to front
             for ((u, pl) in snapshot) {
                 val e = cat[pl.i] ?: continue
@@ -610,7 +484,7 @@ class HouseSceneState(private val vm: AppVM) {
                 wallThing(P, l?.b ?: "", l?.c, pl.r, along, e.w.toFloat(), yOf(e.id), bad(u))
                 if (u == sel) {
                     val wh = wallHeightOf(l?.b ?: ""); val y = yOf(e.id)
-                    polyStroke(listOf(P.wall(pl.r, along - e.w / 2f, y - wh / 2f), P.wall(pl.r, along + e.w / 2f, y - wh / 2f), P.wall(pl.r, along + e.w / 2f, y + wh / 2f), P.wall(pl.r, along - e.w / 2f, y + wh / 2f)), PinkEdge, stroke)
+                    polyStroke(listOf(P.wall(pl.r, along - e.w / 2f, y - wh / 2f), P.wall(pl.r, along + e.w / 2f, y - wh / 2f), P.wall(pl.r, along + e.w / 2f, y + wh / 2f), P.wall(pl.r, along - e.w / 2f, y + wh / 2f)), edgeC, stroke)
                 }
             }
             val rest = snapshot.filter { cat[it.second.i]?.kind != "wall" }
@@ -619,12 +493,16 @@ class HouseSceneState(private val vm: AppVM) {
                 val e = cat[pl.i] ?: continue
                 val l = HouseLooks.of(pl.i)
                 val (dw, dd) = dims(e, pl.r)
-                floorThing(P, l?.b ?: "", e.kind, l?.c, l?.c2, dw.toFloat(), dd.toFloat(), pl.x.toFloat(), pl.z.toFloat(), bad(u))
+                val lf = lift(u)
+                itemShadow(P, e.kind, l?.b ?: "", dw.toFloat(), dd.toFloat(), pl.x.toFloat(), pl.z.toFloat())
+                val PI2 = if (lf > 0f && e.kind != "rug") Proj(P.a, P.ox, P.oy - lf * P.hv) else P
+                floorThing(PI2, l?.b ?: "", e.kind, l?.c, l?.c2, dw.toFloat(), dd.toFloat(), pl.x.toFloat(), pl.z.toFloat(), bad(u), pl.r)
                 if (u == sel) {
                     val x0 = (pl.x - dw / 2).toFloat(); val x1 = (pl.x + dw / 2).toFloat(); val z0 = (pl.z - dd / 2).toFloat(); val z1 = (pl.z + dd / 2).toFloat()
-                    polyStroke(listOf(P.p(x0, z0, 0.03f), P.p(x1, z0, 0.03f), P.p(x1, z1, 0.03f), P.p(x0, z1, 0.03f)), PinkEdge, stroke)
+                    polyStroke(listOf(P.p(x0, z0, 0.03f), P.p(x1, z0, 0.03f), P.p(x1, z1, 0.03f), P.p(x0, z1, 0.03f)), edgeC, stroke)
                 }
             }
+            drawSparkles(P)
         }
     }
 }
@@ -632,6 +510,12 @@ class HouseSceneState(private val vm: AppVM) {
 @Composable
 internal fun HouseSceneView(s: HouseSceneState, modifier: Modifier = Modifier) {
     val anim = remember { Animatable(1f) }
+    val clock = rememberInfiniteTransition(label = "house").animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(tween(1000 * 1000, easing = LinearEasing)),
+        label = "t",
+    )
     LaunchedEffect(s.burst) {
         if (s.burst > 0) { anim.snapTo(0f); anim.animateTo(1f, tween(1500)) }
     }
@@ -652,7 +536,7 @@ internal fun HouseSceneView(s: HouseSceneState, modifier: Modifier = Modifier) {
             }
         },
     ) {
-        s.draw(this)
+        s.draw(this, clock.value)
         val t = anim.value
         if (t < 1f) {
             for (i in 0 until 9) {
