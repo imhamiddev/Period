@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,9 +48,6 @@ import dev.imhamid.period.engine.Phase
 import dev.imhamid.period.engine.toEngine
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-
-private val FertileGreen = Color(0xFF8BE36F)
-private val OvulationBlue = Color(0xFF8CC8FF)
 
 private fun chanceOf(engine: CycleEngine?, d: LocalDate): String = when (engine?.phaseOn(d)) {
     Phase.OVULATION -> "زیاد"
@@ -62,6 +60,7 @@ private fun cycleDayOf(engine: CycleEngine?, d: LocalDate): Int? {
     return ChronoUnit.DAYS.between(seg.start, d).toInt() + 1
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarTab(vm: AppVM) {
     val s = vm.snap ?: return
@@ -115,7 +114,7 @@ fun CalendarTab(vm: AppVM) {
                         val idx = r * 7 + c - lead
                         if (idx in 0 until len) {
                             val d = first.plusDays(idx.toLong())
-                            DayCell(d, today, selected, engine, d == bbtDay, Modifier.weight(1f)) { selected = d }
+                            DayCell(d, today, selected, engine, d == bbtDay, faceOfDay(s.days[d]), Modifier.weight(1f)) { selected = d }
                         } else Spacer(Modifier.weight(1f))
                     }
                 }
@@ -123,20 +122,17 @@ fun CalendarTab(vm: AppVM) {
         }
 
         // legend + add button
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LegendDot(OvulationBlue, "روزهای تخمک‌گذاری")
-                LegendDot(FertileGreen, "روزهای باروری")
-                LegendDot(C.Period, "روزهای پریود")
-            }
-            if (isHer && !selected.isAfter(today)) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(C.Pink).pressable { vm.openLog(selected) }.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Txt("افزودن علامت", 15.sp, FontWeight.Bold, Color.White, Modifier.padding(start = 6.dp))
-                }
+        Spacer(Modifier.height(16.dp))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Phase.MENSTRUAL, Phase.FOLLICULAR, Phase.FERTILE, Phase.OVULATION, Phase.LUTEAL, Phase.PMS).forEach { LegendDot(phaseColor(it), Fa.phaseName(it)) }
+        }
+        if (isHer && !selected.isAfter(today)) {
+            Row(
+                Modifier.padding(top = 14.dp).clip(RoundedCornerShape(26.dp)).background(C.Pink).pressable { vm.openLog(selected) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Txt("افزودن علامت", 15.sp, FontWeight.Bold, Color.White, Modifier.padding(start = 6.dp))
             }
         }
 
@@ -166,30 +162,37 @@ fun CalendarTab(vm: AppVM) {
 }
 
 @Composable
-private fun DayCell(d: LocalDate, today: LocalDate, selected: LocalDate, engine: CycleEngine?, bbtOvulation: Boolean, modifier: Modifier, onTap: () -> Unit) {
-    val phase = engine?.phaseOn(d)
+private fun DayCell(d: LocalDate, today: LocalDate, selected: LocalDate, engine: CycleEngine?, bbtOvulation: Boolean, mood: FaceKind?, modifier: Modifier, onTap: () -> Unit) {
     val logged = engine?.isLogged(d) == true
-    val predicted = !logged && engine?.isPredictedPeriod(d) == true
-    val (color, kind) = when {
-        logged -> C.Period to FaceKind.Sad
-        predicted -> C.Period.copy(alpha = 0.55f) to FaceKind.Sad
-        phase == Phase.OVULATION || bbtOvulation -> OvulationBlue to FaceKind.Calm
-        phase == Phase.FERTILE -> FertileGreen to FaceKind.Smile
-        else -> C.Track to FaceKind.Neutral
+    val phase = when {
+        logged -> Phase.MENSTRUAL
+        bbtOvulation -> Phase.OVULATION
+        else -> engine?.phaseOn(d)
     }
+    // the whole cell takes the colour of its phase; days after today are a little lighter (they are predictions)
+    val base = phaseColor(phase)
+    val bg = when {
+        phase == null -> C.Surface
+        d.isAfter(today) && !logged -> lerp(Color.White, base, 0.72f)
+        else -> base
+    }
+    val onBg = phaseOnColor(phase)
     val isToday = d == today
     val sel = d == selected
+    val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier.height(70.dp).clip(RoundedCornerShape(22.dp))
-            .background(if (sel) C.PinkSoft else C.Surface)
-            .border(if (sel) 2.dp else if (isToday) 1.5.dp else 0.dp, if (sel) C.Pink else C.Pink.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+        modifier.height(70.dp).clip(shape)
+            .background(bg)
+            .border(if (sel) 3.dp else if (isToday) 2.dp else 0.dp, if (sel) C.Text else C.Text.copy(alpha = 0.45f), shape)
             .pressable(role = null) { onTap() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Face(color, kind, 28.dp)
+        // the face shows the partner's mood for that day; its colour never changes
+        if (mood != null) Face(Color.White.copy(alpha = 0.92f), mood, 28.dp)
+        else Face(Color.White.copy(alpha = 0.35f), FaceKind.Neutral, 28.dp, ink = PhasePal.Ink.copy(alpha = 0.35f))
         Spacer(Modifier.height(6.dp))
-        Txt(Fa.jalaliDay(d), 16.sp, if (isToday || sel) FontWeight.Bold else FontWeight.Medium, if (isToday) C.Pink else C.Text, lineHeight = 18.sp)
+        Txt(Fa.jalaliDay(d), 16.sp, if (isToday || sel) FontWeight.Bold else FontWeight.Medium, onBg, lineHeight = 18.sp)
     }
 }
 
