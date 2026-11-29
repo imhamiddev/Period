@@ -12,6 +12,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import dev.imhamid.period.data.Api
+import dev.imhamid.period.data.HouseCatalog
+import dev.imhamid.period.data.HouseState
 import dev.imhamid.period.data.ApiException
 import dev.imhamid.period.data.Repo
 import dev.imhamid.period.data.SessionStore
@@ -59,6 +61,69 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     var lockEnabled by mutableStateOf(store.lockEnabled)
     var savedMessages by mutableStateOf(store.savedMessages)
     var pairLabels by mutableStateOf(store.pairLabels)
+
+
+    // ------------------------------------------------------------------ خونه‌مون
+    var house by mutableStateOf<HouseState?>(null)
+    /** Why the house can't open (no partner yet, SQL missing, ...). Null when all is fine. */
+    var houseProblem by mutableStateOf<String?>(null)
+    /** Selected piece in the room: instance id to item id. */
+    var houseSel by mutableStateOf<Pair<String, String>?>(null)
+    /** Bumped when the scene must be pushed again even though the state did not change (a rejected move). */
+    var houseEpoch by mutableIntStateOf(0)
+    /** Bumped when coins arrive: the scene throws some hearts. */
+    var houseBurst by mutableIntStateOf(0)
+
+    val houseCatalog: HouseCatalog by lazy {
+        runCatching {
+            Api.json.decodeFromString(HouseCatalog.serializer(), app.assets.open("house/catalog.json").bufferedReader().use { it.readText() })
+        }.getOrDefault(HouseCatalog())
+    }
+
+    private fun applyHouse(st: HouseState) {
+        val cur = house
+        if (cur == null || cur.pairId != st.pairId || st.version >= cur.version) house = st
+        houseProblem = null
+    }
+
+    private fun houseCall(quiet: Boolean = false, onOk: (HouseState) -> Unit = {}, block: suspend Repo.() -> HouseState) {
+        viewModelScope.launch {
+            try {
+                val st = repo.block()
+                applyHouse(st)
+                onOk(st)
+            } catch (e: ApiException) {
+                houseEpoch++ // put the scene back to what the server says
+                if (e.code == -1) { if (!quiet) toast(e.message ?: "") }
+                else if (house == null) houseProblem = e.message
+                else if (!quiet) toast(e.message ?: "")
+            } catch (e: Exception) {
+                houseEpoch++
+            }
+        }
+    }
+
+    fun houseRefresh() = houseCall(quiet = true) { this.houseGet() }
+    fun houseBuy(id: String, onBought: (String) -> Unit) = houseCall(onOk = { onBought(id) }) { this.houseBuy(id) }
+    fun houseSell(id: String) = houseCall { this.houseSell(id) }
+    fun houseTheme(id: String) = houseCall { this.houseTheme(id) }
+    fun houseRemove(uid: String) = houseCall { this.houseRemove(uid) }
+    fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseCall { this.housePut(uid, item, x, z, r) }
+
+    /** Earn coins: kind = login | log | msg. Silent when you have no partner yet or the SQL isn't installed. */
+    fun houseReward(kind: String) {
+        if (!signedIn) return
+        viewModelScope.launch {
+            try {
+                val st = repo.houseReward(kind)
+                applyHouse(st)
+                if (st.gain > 0) {
+                    toast("+${Fa.n(st.gain)} سکه رفت تو خونه‌مون")
+                    houseBurst++
+                }
+            } catch (e: Exception) { /* no pair / migration missing / offline: nothing to show */ }
+        }
+    }
 
     // ---- navigation on top of the tabs
     val stack = mutableStateListOf<Screen>()
@@ -115,6 +180,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             if (signedIn) {
                 load()
                 WorkManager.getInstance(app).enqueue(OneTimeWorkRequestBuilder<SyncWorker>().build())
+                houseReward("login")
             }
             booting = false
             checkUpdate()
@@ -407,6 +473,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         dayJobs[day] = viewModelScope.launch {
             delay(450)
             flushNow()
+            if (pendingChanges == 0) houseReward("log")
         }
     }
 
@@ -471,7 +538,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         snap = ns
         queue(PendingOp("daylog", day = day.toString(), payload = Api.json.encodeToString(DayLog.serializer(), dl)))
         queue(PendingOp("health", day = day.toString(), payload = Api.json.encodeToString(HealthLog.serializer(), hl)))
-        viewModelScope.launch { flushNow() }
+        viewModelScope.launch {
+            flushNow()
+            if (pendingChanges == 0) houseReward("log")
+        }
         draft = null
         return true
     }
@@ -502,7 +572,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         targets.forEach { pr -> queue(PendingOp("msg", pairId = pr.id, toId = if (isHer) pr.partnerId else pr.herId, payload = body)) }
         viewModelScope.launch {
             flushNow()
-            if (pendingChanges > 0) error = "پیام ذخیره شد؛ وقتی اینترنت وصل شد می‌ره" else load()
+            if (pendingChanges > 0) error = "پیام ذخیره شد؛ وقتی اینترنت وصل شد می‌ره" else { load(); houseReward("msg") }
         }
     }
 
