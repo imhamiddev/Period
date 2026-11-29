@@ -5,6 +5,13 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebResourceError
+import androidx.webkit.WebViewAssetLoader
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -51,6 +58,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,7 +114,9 @@ object HouseThumbs {
 /** Talks to the page in the WebView. */
 private class HouseController {
     var web: WebView? = null
-    var ready = false
+    var ready by mutableStateOf(false)
+    /** First thing that went wrong while the page started (shown instead of a blank screen). */
+    var error by mutableStateOf<String?>(null)
 
     fun js(code: String) { web?.evaluateJavascript(code, null) }
     fun place(id: String) = js("House.place(${JsonPrimitive(id)})")
@@ -145,6 +156,7 @@ private fun handleMessage(vm: AppVM, ctl: HouseController, raw: String) {
         "put" -> vm.housePut(s("uid") ?: return, s("i") ?: return, d("x") ?: return, d("z") ?: return, (d("r") ?: 0.0).toInt())
         "remove" -> vm.houseRemove(s("uid") ?: return)
         "theme" -> vm.houseTheme(s("id") ?: return)
+        "error" -> if (ctl.error == null) ctl.error = s("m") ?: "unknown"
         "toast" -> vm.toast(s("m") ?: "")
         "thumb" -> HouseThumbs.put(s("id"), s("d"))
     }
@@ -156,6 +168,12 @@ fun HouseTab(vm: AppVM) {
     val ctl = remember { HouseController() }
     var panel by remember { mutableStateOf(HousePanel.None) }
 
+    var reloadKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reloadKey) {
+        ctl.ready = false; ctl.error = null
+        delay(8000)
+        if (!ctl.ready && ctl.error == null) ctl.error = "timeout: the 3D page did not start"
+    }
     LaunchedEffect(Unit) {
         while (true) {
             vm.houseRefresh()
@@ -185,8 +203,17 @@ fun HouseTab(vm: AppVM) {
             if (st == null && vm.houseProblem != null) {
                 Problem(vm.houseProblem ?: "", Modifier.align(Alignment.Center))
             } else {
-                HouseWebView(vm, ctl, Modifier.fillMaxSize())
-                if (st == null) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
+                key(reloadKey) { HouseWebView(vm, ctl, Modifier.fillMaxSize()) }
+                if (st == null && ctl.error == null) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
+                if (!ctl.ready && ctl.error != null) {
+                    Panel(Modifier.align(Alignment.Center).padding(24.dp)) {
+                        Txt("نمایش سه‌بعدی بالا نیومد", 17.sp, FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                        Txt(ctl.error ?: "", 12.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 18.sp)
+                        Spacer(Modifier.height(12.dp))
+                        BigButton("تلاش دوباره", { reloadKey++ }, Modifier.fillMaxWidth())
+                    }
+                }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     if (st != null) {
                         AnimatedVisibility(
@@ -242,24 +269,49 @@ private fun HouseWebView(vm: AppVM, ctl: HouseController, modifier: Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { c ->
+            // assets are served from https://appassets.androidplatform.net/ (works on every WebView; file:// access is restricted on newer ones)
+            val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
             WebView(c).apply {
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
-                settings.allowFileAccess = true
                 settings.domStorageEnabled = true
                 settings.setSupportZoom(false)
                 settings.builtInZoomControls = false
                 addJavascriptInterface(HouseBridge { handleMessage(vm, ctl, it) }, "Android")
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                        if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && ctl.error == null) {
+                            ctl.error = "${m.message()} (${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})"
+                        }
+                        return true
+                    }
+                }
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        loader.shouldInterceptRequest(request.url)
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (ctl.error == null) ctl.error = "load error ${error.errorCode}: ${error.description} ${request.url.lastPathSegment}"
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        ctl.error = "the WebView process stopped"
+                        return true
+                    }
+
                     override fun onPageFinished(view: WebView, url: String?) {
                         val bg = if (dark) "linear-gradient(180deg,#2a1d26,#1b1b22)" else "linear-gradient(180deg,#ffeaf2,#fff4e8)"
-                        view.evaluateJavascript("document.body.style.background='$bg';House.init($catalogJs)", null)
+                        view.evaluateJavascript(
+                            "try{document.body.style.background='$bg';House.init($catalogJs)}catch(e){Android.post(JSON.stringify({t:'error',m:String(e)}))}",
+                            null,
+                        )
                     }
                 }
                 ctl.web = this
-                loadUrl("file:///android_asset/house/index.html")
+                loadUrl("https://appassets.androidplatform.net/assets/house/index.html")
             }
         },
         onRelease = { w ->
