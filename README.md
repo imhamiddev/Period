@@ -42,7 +42,7 @@ Run `supabase/migrations_006_lunari.sql` before installing (it is safe to re-run
 A small 3D game for a connected pair: decorate the inside of a shared room with furniture bought with coins.
 Both partners see the same room and can rearrange it at the same time (it refreshes every few seconds).
 
-- **3D**: [three.js](https://threejs.org) r149 (MIT, bundled as `app/src/main/assets/house/three.min.js`) in a WebView. There are no model files: every piece is built from primitives in `house.js`, thumbnails are rendered by the same code.
+- **3D**: [Compose Canvas](https://threejs.org) r149 (MIT, bundled as `app/src/main/assets/house/three.min.js`) in a WebView. There are no model files: every piece is built from primitives in `house.js`, thumbnails are rendered by the same code.
 - **Shop**: `assets/house/catalog.json` is the single source of items and prices. After changing it run `python3 supabase/gen_house_sql.py` (a unit test fails if the SQL and the catalog disagree).
 - **Coins** (the shared pot; the server decides every amount, see `supabase/migrations_007_house.sql`): daily login 10 + 2 per streak day (max 14) and +50 every 7th day, daily log 6, message / quick reaction 2 (5 a day each). Shared missions of the day: both opened the app +12, both sent something +15, one logged and the other sent +20.
 - **Setup**: run `supabase/migrations_007_house.sql` once in the SQL editor (safe to re-run). The room is only available once the two of you are connected.
