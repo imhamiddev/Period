@@ -94,7 +94,7 @@ fun TrackerTab(vm: AppVM) {
     var seg by remember { mutableIntStateOf(0) }
     val name = s.owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
     val segColors = listOf(C.Pink, PhasePal.Pms, C.Blue)
-    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = LocalBarSpace.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt("ترکر", 22.sp, FontWeight.Bold)
             Txt(if (isHer) "همه‌چیز درباره‌ی چرخه و سلامت تو" else "چرخه و حال‌وهوای $name، ساده و قابل‌فهم", 13.sp, color = C.Muted)

@@ -74,7 +74,7 @@ fun AccountTab(vm: AppVM) {
         )
     }
 
-    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = LocalBarSpace.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().height(60.dp)) { Txt("حساب", 22.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.Center)) }
 
         // ---- profile
