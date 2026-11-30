@@ -205,6 +205,8 @@ fun PreferencesScreen(vm: AppVM) {
                 ChoiceRow("یکای قد", vm.pref("hunit", "cm"), listOf("cm" to "سانتی‌متر", "ft" to "اینچ")) { vm.setPref("hunit", it) }
                 RowDivider()
                 ToggleRow("شاخص توده بدنی (BMI)", vm.prefBool("bmi", true), { vm.setPref("bmi", it.toString()) })
+                RowDivider()
+                ToggleRow("آیکون پویای برنامه", vm.prefBool("dyn_icon", true), { vm.setPref("dyn_icon", it.toString()) }, "آیکون برنامه روی گوشی با فاز چرخه عوض می‌شه (مثلاً بنفش در PMS)")
             }
         }
         Panel(padding = 0.dp) {
