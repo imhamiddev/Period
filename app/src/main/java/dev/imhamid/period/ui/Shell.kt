@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import com.styropyr0.prismal.components.PrismalGlassBottomTab
+import com.styropyr0.prismal.sources.prismalGlassLayer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -44,17 +48,26 @@ private val tabs = listOf(
     TabDef("حساب", Icons.Rounded.Person),
 )
 
+/** Backdrop of the tab content: the glass bottom bar and glass menus sample it. */
+val LocalGlassBackdrop = androidx.compose.runtime.compositionLocalOf<com.styropyr0.prismal.PrismalBackdrop?> { null }
+
+/** Space the floating glass bar takes at the bottom, so scrolling content can end above it. */
+val LocalBarSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 fun HomeScreen(vm: AppVM) {
     BackHandler(enabled = vm.stack.isNotEmpty() || vm.tab != 0) {
         if (!vm.pop()) vm.tab = 0
     }
+    val backdrop = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
+    val navInset = androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barSpace = 84.dp + navInset
     Box(Modifier.fillMaxSize().background(C.Paper)) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalBarSpace provides barSpace) {
+            Box(Modifier.fillMaxSize().background(C.Paper).prismalGlassLayer(backdrop)) {
                 // The home scene is drawn natively; it is shown without a tab transition so touch handling stays simple.
                 if (vm.tab == 2) {
-                    HouseTab(vm)
+                    Box(Modifier.fillMaxSize().padding(bottom = barSpace)) { HouseTab(vm) }
                 } else {
                     AnimatedContent(
                         targetState = vm.tab,
@@ -70,7 +83,7 @@ fun HomeScreen(vm: AppVM) {
                     }
                 }
             }
-            BottomBar(vm)
+            BottomBar(vm, backdrop, Modifier.align(Alignment.BottomCenter))
         }
 
         // pages on top of the tabs
@@ -94,20 +107,20 @@ fun HomeScreen(vm: AppVM) {
 }
 
 @Composable
-private fun BottomBar(vm: AppVM) {
-    Row(
-        Modifier.fillMaxWidth().background(C.Surface).navigationBarsPadding().height(66.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun BottomBar(vm: AppVM, backdrop: com.styropyr0.prismal.PrismalBackdrop, modifier: Modifier) {
+    com.styropyr0.prismal.components.PrismalGlassBottomTabs(
+        selectedTabIndex = { vm.tab },
+        onTabSelected = { vm.tab = it },
+        backdrop = backdrop,
+        tabsCount = tabs.size,
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp).height(64.dp),
+        tintDropletContent = false,
     ) {
         tabs.forEachIndexed { i, t ->
-            val sel = vm.tab == i
-            Column(
-                Modifier.weight(1f).fillMaxSize().pressable(role = androidx.compose.ui.semantics.Role.Tab) { vm.tab = i },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-            ) {
-                Icon(t.icon, t.label, tint = if (sel) C.Pink else C.Muted, modifier = Modifier.size(26.dp))
-                Txt(t.label, 11.sp, if (sel) FontWeight.Bold else FontWeight.Medium, if (sel) C.Pink else C.Muted, modifier = Modifier.padding(top = 2.dp))
+            val sel = com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex.current() == i
+            PrismalGlassBottomTab(onClick = { vm.tab = i }) {
+                Icon(t.icon, t.label, tint = if (sel) C.Pink else C.Muted, modifier = Modifier.size(24.dp))
+                Txt(t.label, 11.sp, if (sel) FontWeight.Bold else FontWeight.Medium, if (sel) C.Pink else C.Muted)
             }
         }
     }

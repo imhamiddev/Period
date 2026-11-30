@@ -2,5 +2,4 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_bg_pms" />
     <foreground android:drawable="@drawable/ic_launcher_fg_pms" />
-    <monochrome android:drawable="@drawable/ic_launcher_fg_pms" />
 </adaptive-icon>

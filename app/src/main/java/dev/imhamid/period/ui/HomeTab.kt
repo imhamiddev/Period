@@ -32,8 +32,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.styropyr0.prismal.components.prismalMenuAnchor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -85,27 +84,28 @@ fun HomeTab(vm: AppVM) {
     // launcher icon follows the tracked person's phase (can be switched off in Settings)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val iconKey = if (vm.prefBool("dyn_icon", true)) AppIcon.keyOf(ov?.phase) else "default"
-    androidx.compose.runtime.LaunchedEffect(iconKey) {
-        kotlinx.coroutines.delay(1500)
-        AppIcon.apply(ctx.applicationContext, iconKey)
-    }
+    androidx.compose.runtime.LaunchedEffect(iconKey) { AppIcon.want(ctx.applicationContext, iconKey) }
     val logoFace = if (isHer) faceOfDay(s.partnerDays[today]) ?: FaceKind.Smile else ringMood
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.pullRefresh() }, modifier = Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = LocalBarSpace.current),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(60.dp)) {
                 Box(Modifier.align(Alignment.CenterStart)) { LogoMark(logoFace, phaseColor(ov?.phase)) }
                 Txt("لونا", 22.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
                 Box(Modifier.align(Alignment.CenterEnd)) {
-                    Box(Modifier.size(44.dp).pressable(role = null) { menu = true }, contentAlignment = Alignment.Center) {
+                    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+                    Box(Modifier.size(44.dp).prismalMenuAnchor { anchor = it }.pressable(role = null) { menu = true }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.MoreVert, "منو", tint = C.Text)
                     }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Txt("پارتنر و پیام‌ها", 15.sp) }, onClick = { menu = false; vm.push(Screen.Partner) })
-                        DropdownMenuItem(text = { Txt("همگام‌سازی", 15.sp) }, onClick = { menu = false; vm.refresh() })
+                    LocalGlassBackdrop.current?.let { bd ->
+                        com.styropyr0.prismal.components.PrismalGlassMenu(menu, { menu = false }, anchor, bd) {
+                            com.styropyr0.prismal.components.PrismalGlassMenuItem("پارتنر و پیام‌ها", onClick = { menu = false; vm.push(Screen.Partner) })
+                            com.styropyr0.prismal.components.PrismalGlassMenuDivider()
+                            com.styropyr0.prismal.components.PrismalGlassMenuItem("همگام‌سازی", onClick = { menu = false; vm.refresh() })
+                        }
                     }
                 }
             }

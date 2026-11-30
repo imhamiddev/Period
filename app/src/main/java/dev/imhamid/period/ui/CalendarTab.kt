@@ -25,8 +25,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.styropyr0.prismal.components.prismalMenuAnchor
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,24 +79,27 @@ fun CalendarTab(vm: AppVM) {
         buildList { repeat(13) { val m = Fa.jalaliMonth(f); add(m.first); f = m.first.plusDays(m.second.toLong()) } }
     }
 
-    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = LocalBarSpace.current)) {
         Box(Modifier.fillMaxWidth().height(60.dp)) { Txt("تقویم", 22.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.Center)) }
 
         // title + month picker pill
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("حال‌وهوای چرخه", 26.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
             Box {
+                var monthAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                 Row(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(C.Surface).pressable { menu = true }.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.prismalMenuAnchor { monthAnchor = it }.clip(RoundedCornerShape(26.dp)).background(C.Surface).pressable { menu = true }.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(C.Pink), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CalendarMonth, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                     Txt(Fa.date(first, "MMMM yyyy"), 14.sp, FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp))
                     Box(Modifier.size(30.dp).clip(CircleShape).background(C.SurfaceAlt), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = C.Text, modifier = Modifier.size(20.dp)) }
                 }
-                DropdownMenu(menu, { menu = false }) {
-                    months.forEach { m ->
-                        DropdownMenuItem(text = { Txt(Fa.date(m, "MMMM yyyy"), 15.sp, if (m == first) FontWeight.Bold else FontWeight.Normal, if (m == first) C.Pink else C.Text) }, onClick = { monthStart = m; menu = false })
+                LocalGlassBackdrop.current?.let { bd ->
+                    com.styropyr0.prismal.components.PrismalGlassMenu(menu, { menu = false }, monthAnchor, bd) {
+                        months.forEach { m ->
+                            com.styropyr0.prismal.components.PrismalGlassMenuItem(Fa.date(m, "MMMM yyyy"), onClick = { monthStart = m; menu = false }, selected = m == first)
+                        }
                     }
                 }
             }
