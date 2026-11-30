@@ -54,7 +54,7 @@ class HouseCatalogTest {
          "pair_id":"b87fa97d-fd00-48e8-a2d3-ded57f3e3c16","theme":{"wall":"wall_cream","floor":"floor_wood"},
          "inventory":{"sofa_pink":1,"plant_small":1},
          "layout":{"st1":{"i":"sofa_pink","r":0,"x":3.5,"z":0.5},"st3":{"i":"plant_small","r":0,"x":6.5,"z":0.5}},
-         "today":{"paid":["m_login"],"11111111-1111-1111-1111-111111111111":{"log":1,"msg":5,"login":1},"22222222-2222-2222-2222-222222222222":{"msg":1,"login":1}}}
+         "today":{"paid":["m_login"],"11111111-1111-1111-1111-111111111111":{"log":1,"msg":1,"login":1},"22222222-2222-2222-2222-222222222222":{"msg":1,"login":1,"mood":1}}}
     """.trimIndent()
 
     @Test
@@ -78,6 +78,8 @@ class HouseCatalogTest {
         assertEquals(2, m.getValue("m_msg").have)
         assertEquals(2, m.getValue("m_care").have)      // she logged, he sent
         val d = st.daily()
-        assertTrue(d[0].done && d[1].done && d[2].done) // login, log and 5 messages are all done for her
+        assertTrue(d[0].done && d[2].done && d[3].done) // login, log and one message are done for her
+        assertFalse(d[1].done)                          // she has not logged a mood yet
+        assertEquals(1, m.getValue("m_mood").have)      // only he did
     }
 }

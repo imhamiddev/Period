@@ -67,20 +67,22 @@ class HouseDaily(val title: String, val reward: String, val have: Int, val need:
 
 private fun JsonObject.n(key: String): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: 0
 
-/** Today's shared missions with progress. The server pays them (rewards below must match the SQL). */
+/** Today's shared missions with progress. The server pays them (rewards below must match supabase/migrations_008_house_tasks.sql). */
 fun HouseState.missions(): List<HouseMission> {
     val mine = today[you] as? JsonObject ?: JsonObject(emptyMap())
     val others = today.filterKeys { it != "paid" && it != you }.values.mapNotNull { it as? JsonObject }
     val all = listOf(mine) + others
     val paid = (today["paid"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet().orEmpty()
-    val logs = all.filter { it.n("log") > 0 }
+    val logs = all.filter { it.n("log") > 0 || it.n("mood") > 0 }
     val msgs = all.filter { it.n("msg") > 0 }
     // "one logs, the other sends": needs two different people
     val care = (if (logs.isNotEmpty()) 1 else 0) + (if (msgs.isNotEmpty() && (logs.isEmpty() || msgs.any { m -> logs.any { l -> l !== m } })) 1 else 0)
     return listOf(
-        HouseMission("m_login", "هر دو امروز یه سر به خونه‌مون بزنید", 12, all.count { it.n("login") > 0 }.coerceAtMost(2), 2, "m_login" in paid),
-        HouseMission("m_msg", "هر دو یه پیام یا واکنش سریع بفرستید", 15, msgs.size.coerceAtMost(2), 2, "m_msg" in paid),
-        HouseMission("m_care", "یکی لاگ روز رو ثبت کنه، اون یکی پیام بفرسته", 20, care, 2, "m_care" in paid),
+        HouseMission("m_login", "هر دو امروز یه سر به خونه‌مون بزنید", 30, all.count { it.n("login") > 0 }.coerceAtMost(2), 2, "m_login" in paid),
+        HouseMission("m_mood", "هر دو حال امروزتون رو ثبت کنید", 40, all.count { it.n("mood") > 0 }.coerceAtMost(2), 2, "m_mood" in paid),
+        HouseMission("m_msg", "هر دو یه پیام یا واکنش سریع بفرستید", 30, msgs.size.coerceAtMost(2), 2, "m_msg" in paid),
+        HouseMission("m_care", "یکی لاگ یا حال روز رو ثبت کنه، اون یکی پیام بفرسته", 40, care, 2, "m_care" in paid),
+        HouseMission("m_decor", "هر دو امروز تو خونه چیزی بچینید یا جابه‌جا کنید", 30, all.count { it.n("decor") > 0 }.coerceAtMost(2), 2, "m_decor" in paid),
     )
 }
 
@@ -88,8 +90,10 @@ fun HouseState.missions(): List<HouseMission> {
 fun HouseState.daily(): List<HouseDaily> {
     val mine = today[you] as? JsonObject ?: JsonObject(emptyMap())
     return listOf(
-        HouseDaily("ورود روزانه + پاداش پشت‌سرهم‌بودن", "۱۰ تا ۲۴ سکه", mine.n("login").coerceAtMost(1), 1),
-        HouseDaily("ثبت لاگ و حال امروز", "۶ سکه", mine.n("log").coerceAtMost(1), 1),
-        HouseDaily("پیام یا واکنش سریع به پارتنر", "۲ سکه برای هر کدوم", mine.n("msg").coerceAtMost(5), 5),
+        HouseDaily("ورود روزانه + پاداش پشت‌سرهم‌بودن", "۲۵ تا ۵۳ سکه (هفتمین روز +۱۰۰)", mine.n("login").coerceAtMost(1), 1),
+        HouseDaily("ثبت حال امروز", "۲۵ سکه", mine.n("mood").coerceAtMost(1), 1),
+        HouseDaily("ثبت لاگ روز (پریود و علائم)", "۳۰ سکه", mine.n("log").coerceAtMost(1), 1),
+        HouseDaily("یه پیام یا واکنش سریع به پارتنر", "۲۰ سکه", mine.n("msg").coerceAtMost(1), 1),
+        HouseDaily("چیدن یا جابه‌جا کردن یه وسیله تو خونه", "۲۰ سکه", mine.n("decor").coerceAtMost(1), 1),
     )
 }
