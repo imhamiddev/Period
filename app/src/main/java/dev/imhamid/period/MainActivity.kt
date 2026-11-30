@@ -86,6 +86,8 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         stoppedAt = SystemClock.elapsedRealtime()
+        // the launcher icon follows the cycle phase; it is switched only after the user has left the app
+        if (!isChangingConfigurations) dev.imhamid.period.ui.AppIcon.applyPending(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
