@@ -158,14 +158,14 @@ fun LunarRing(engine: CycleEngine?, ov: Overview?, size: Dp = 300.dp, mood: Face
                 drawCircle(tint, 9.dp.toPx(), k)
             }
         }
-        Mascot(mood, lerp(tint, Color.White, 0.2f), Modifier.size(inner).clip(CircleShape))
+        Mascot(mood, lerp(tint, Color.White, 0.2f), Modifier.size(inner).clip(CircleShape), scale = 0.6f)
         Box(Modifier.size(size).padding(top = size * 0.16f), contentAlignment = Alignment.TopCenter) { content() }
     }
 }
 
 /** Round mascot peeking up from the bottom of the dial. Blinks, bobs and morphs smoothly between expressions. */
 @Composable
-fun Mascot(kind: FaceKind, body: Color, modifier: Modifier = Modifier) {
+fun Mascot(kind: FaceKind, body: Color, modifier: Modifier = Modifier, scale: Float = 1f) {
     val e = exprOf(kind)
     val mouth by animateFloatAsState(e.mouth, tween(500), label = "mouth")
     val brow by animateFloatAsState(e.brow, tween(500), label = "brow")
@@ -181,11 +181,11 @@ fun Mascot(kind: FaceKind, body: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = this.size.width
         val h = this.size.height
-        val r = w * 0.40f
+        val r = w * 0.40f * scale
         val c = Offset(w / 2, h * 0.98f + bob * 3.dp.toPx())
         drawCircle(lerp(body, Color.Black, 0.10f), r, Offset(c.x + r * 0.07f, c.y - r * 0.02f))
         drawCircle(body, r, c)
-        faceFeatures(c.x, c.y - r * 0.55f, w * 0.53f, PhasePal.Ink, Expr(mouth, brow, closed, cheeks), blink)
+        faceFeatures(c.x, c.y - r * 0.55f, w * 0.53f * scale, PhasePal.Ink, Expr(mouth, brow, closed, cheeks), blink)
     }
 }
 
