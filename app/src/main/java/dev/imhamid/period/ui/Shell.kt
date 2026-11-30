@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import com.styropyr0.prismal.components.PrismalGlassBottomTab
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -58,7 +60,7 @@ fun HomeScreen(vm: AppVM) {
         if (!vm.pop()) vm.tab = 0
     }
     val backdrop = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
-    val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navInset = androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars.asPaddingValues().calculateBottomPadding()
     val barSpace = 84.dp + navInset
     Box(Modifier.fillMaxSize().background(C.Paper)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalBarSpace provides barSpace) {
@@ -116,7 +118,7 @@ private fun BottomBar(vm: AppVM, backdrop: com.styropyr0.prismal.PrismalBackdrop
     ) {
         tabs.forEachIndexed { i, t ->
             val sel = com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex.current() == i
-            com.styropyr0.prismal.components.PrismalGlassBottomTab(onClick = { vm.tab = i }) {
+            PrismalGlassBottomTab(onClick = { vm.tab = i }) {
                 Icon(t.icon, t.label, tint = if (sel) C.Pink else C.Muted, modifier = Modifier.size(24.dp))
                 Txt(t.label, 11.sp, if (sel) FontWeight.Bold else FontWeight.Medium, if (sel) C.Pink else C.Muted)
             }
