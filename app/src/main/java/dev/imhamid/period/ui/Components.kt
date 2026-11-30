@@ -362,30 +362,60 @@ fun ConfirmDialog(
         while (left > 0) { kotlinx.coroutines.delay(1000); left -= 1 }
     }
     val ready = left <= 0
-    androidx.compose.material3.AlertDialog(
+    AppDialog(
+        title = title, onDismiss = onDismiss,
+        confirm = if (ready) confirm else "$confirm (${Fa.n(left)})",
+        confirmColor = if (danger) C.Red else C.Pink,
+        confirmEnabled = ready,
+        onConfirm = onConfirm,
+    ) {
+        if (warning != null) {
+            Txt(warning, 15.sp, FontWeight.Bold, C.Red, lineHeight = 24.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        Txt(text, 14.sp, color = C.Muted)
+    }
+}
+
+/** Shared dialog frame: title, [body], then cancel + confirm each taking half of the width (confirm is coloured). */
+@Composable
+fun AppDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirm: String,
+    onConfirm: () -> Unit,
+    confirmColor: Color = C.Pink,
+    confirmEnabled: Boolean = true,
+    cancel: String = "انصراف",
+    body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        containerColor = C.Surface,
-        title = { Txt(title, 20.sp, FontWeight.Medium) },
-        text = {
-            androidx.compose.foundation.layout.Column {
-                if (warning != null) {
-                    Txt(warning, 15.sp, FontWeight.Bold, C.Coral, lineHeight = 24.sp, modifier = Modifier.padding(bottom = 10.dp))
-                }
-                Txt(text, 14.sp, color = C.Muted)
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.Surface).padding(22.dp),
+        ) {
+            Txt(title, 20.sp, FontWeight.Bold)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+            body()
+            androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                DialogButton(cancel, C.SurfaceAlt, C.Text, true, Modifier.weight(1f), onDismiss)
+                DialogButton(confirm, confirmColor, Color.White, confirmEnabled, Modifier.weight(1f)) { onConfirm() }
             }
-        },
-        confirmButton = {
-            Txt(
-                if (ready) confirm else "$confirm (${Fa.n(left)})",
-                15.sp, FontWeight.Medium,
-                if (!ready) C.Muted.copy(alpha = 0.5f) else if (danger) C.Coral else C.Text,
-                if (ready) Modifier.pressable { onConfirm() }.padding(12.dp) else Modifier.padding(12.dp),
-            )
-        },
-        dismissButton = {
-            Txt("انصراف", 15.sp, FontWeight.Medium, C.Text, Modifier.pressable { onDismiss() }.padding(12.dp))
-        },
-    )
+        }
+    }
+}
+
+/** Half-width dialog button (the confirm one is filled with colour; it dims while disabled). */
+@Composable
+private fun DialogButton(text: String, bg: Color, fg: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(50.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) bg else bg.copy(alpha = 0.35f))
+            .then(if (enabled) Modifier.pressable { onClick() } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { Txt(text, 15.sp, FontWeight.Bold, fg, align = TextAlign.Center, maxLines = 1) }
 }
 
 /**
