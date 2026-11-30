@@ -7,7 +7,7 @@ Minimal period / PMS tracker for Android. Her logs the cycle; her partner gets g
 - Updates: the app checks the latest GitHub Release and installs it in-app.
 
 ## Setup
-1. Supabase → SQL Editor → run `supabase/schema.sql`, then each `supabase/migrations_00N_*.sql` in order (the newest, `migrations_005_security.sql`, must be applied **before** releasing the app version that uses `request_pair_v2`). Authentication → Providers → Email → disable "Confirm email".
+1. Supabase → SQL Editor → run `supabase/schema.sql`, then each `supabase/migrations_00N_*.sql` in order (`migrations_005_security.sql` must be applied **before** releasing the app version that uses `request_pair_v2`). Authentication → Providers → Email → disable "Confirm email".
 2. Create `supabase.properties` from `supabase.properties.example` and commit it (it holds only the public anon key; Row Level Security protects the data).
 3. Signing key (never commit it): in GitHub → Settings → Secrets and variables → Actions add
    - `KEYSTORE_BASE64`: `base64 -w0 luna.jks`
@@ -52,3 +52,9 @@ Both partners see the same room and can rearrange it at the same time (it refres
 طراحی اتاق در Spline ساخته شد («Period Cozy Room») و همان زبان بصری (دیوار صورتی/یاسی، کف چوبی، تریم کرم، آباژورهای گرم، فرش و وسایل نرم) به‌صورت نیتیو با Compose Canvas در `ui/HouseArt.kt` پیاده شده است.
 Spline خروجی Kotlin ندارد و WebView قبلاً روی بعضی گوشی‌ها صفحه‌ی سفید می‌داد؛ برای همین رندر نیتیو مانده و فقط لایه‌ی طراحی عوض شد.
 منطق سکه، فروشگاه، موجودی، چیدمان و ذخیره‌سازی (`HouseState`, `catalog.json`, Supabase) دست‌نخورده است.
+
+
+## Messages
+- Quick messages are sectioned (romantic, sad, spicy, fun, care, food). Mother / sister / friend connections only get the calm sections. There is no free-text message any more.
+- Messages are deleted automatically after 7 days: run `supabase/migrations_009_message_retention.sql` once (safe to re-run). It purges on every insert and, when `pg_cron` is enabled, hourly; the app also ignores anything older than 7 days.
+- Notifications (PMS, period, mood) are worded by who the receiver is to her: partner, mother ("your daughter…"), sister, friend, other.
