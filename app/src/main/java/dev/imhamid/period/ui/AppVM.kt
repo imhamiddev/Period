@@ -59,7 +59,6 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     var refreshing by mutableStateOf(false)
     var update by mutableStateOf<UpdateState>(UpdateState.None)
     var lockEnabled by mutableStateOf(store.lockEnabled)
-    var savedMessages by mutableStateOf(store.savedMessages)
     var pairLabels by mutableStateOf(store.pairLabels)
 
 
@@ -637,21 +636,6 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun setLock(v: Boolean) {
         store.lockEnabled = v
         lockEnabled = v
-    }
-
-    // ------------------------------------------------------------------ appearance / saved messages
-    fun saveMessage(text: String) {
-        val t = text.trim()
-        if (t.isEmpty() || t in savedMessages) return
-        val next = (listOf(t) + savedMessages).take(12)
-        store.savedMessages = next
-        savedMessages = next
-    }
-
-    fun deleteSavedMessage(text: String) {
-        val next = savedMessages - text
-        store.savedMessages = next
-        savedMessages = next
     }
 
     // ------------------------------------------------------------------ pairing

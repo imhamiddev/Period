@@ -134,7 +134,9 @@ object Notifier {
         if (!owner.shareEnabled && me.role == "partner") return
         val forHer = me.role == "her"
         val herName = owner.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
-        val partnerTone = forHer || Fa.isPartnerLabel(snap.activePair?.label)
+        // who the receiver is to her (partner, mother, sister, friend…) decides the whole tone of what they get
+        val rel = if (forHer) Fa.Rel.PARTNER else Fa.relationOf(snap.activePair?.label)
+        val partnerTone = rel == Fa.Rel.PARTNER
 
         // Her mood → tell the partner right away (any hour), once per day and mood value.
         // Only the last two days are considered, so old entries never trigger a burst of alerts.
@@ -148,7 +150,7 @@ object Notifier {
                     val mood = dl.mood ?: return@forEach
                     val key = "mood-$day-$mood-${dl.moods.sorted().joinToString(",")}"
                     if (store.claim(key)) {
-                        val text = Fa.moodNotif(mood, herName, partnerTone)
+                        val text = Fa.moodNotif(mood, herName, partnerTone, rel)
                         val picked = dl.moods.mapNotNull { dev.imhamid.period.ui.Catalog.mood(it) }.joinToString("، ") { it.label }
                         post(ctx, key.hashCode(), text.first, if (picked.isBlank()) text.second else "${text.second}\n$picked")
                     }
@@ -168,7 +170,7 @@ object Notifier {
             val key = "${ev.name}-$today"
             // claim() marks the key atomically, so two runs never both notify for it
             if (allowed && store.claim(key)) {
-                val text = if (partnerTone) Fa.notif(ev, herName, forHer) else Fa.supportNotif(ev, herName)
+                val text = if (partnerTone) Fa.notif(ev, herName, forHer) else Fa.supportNotif(ev, herName, rel)
                 if (text != null) post(ctx, key.hashCode(), text.first, text.second)
             }
         }
