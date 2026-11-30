@@ -295,14 +295,10 @@ private fun WaterDrop(frac: Float, modifier: Modifier) {
 @Composable
 fun SettingsDialog(title: String, initial: Int, min: Int, max: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial.toString()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = C.Surface,
-        title = { Txt(title, 18.sp, FontWeight.Bold) },
-        text = { Field(text, { t -> text = t.filter { it.isDigit() }.take(5) }, "عدد", keyboardType = KeyboardType.Number, ltr = true) },
-        confirmButton = {
-            TextButton(onClick = { text.toIntOrNull()?.takeIf { it in min..max }?.let(onSave) }) { Txt("ذخیره", 16.sp, FontWeight.Bold, C.Pink) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Txt("لغو", 16.sp, color = C.Muted) } },
-    )
+    AppDialog(
+        title = title, onDismiss = onDismiss, confirm = "ذخیره", cancel = "لغو",
+        onConfirm = { text.toIntOrNull()?.takeIf { it in min..max }?.let(onSave) },
+    ) {
+        Field(text, { t -> text = t.filter { it.isDigit() }.take(5) }, "عدد", keyboardType = KeyboardType.Number, ltr = true)
+    }
 }

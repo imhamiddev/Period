@@ -1,3 +1,10 @@
 <resources>
     <color name="ic_bg">#2E8F3E</color>
+    <color name="ic_bg_default">#FAD6E2</color>
+    <color name="ic_bg_period">#FAD6E2</color>
+    <color name="ic_bg_follicular">#FFF6DC</color>
+    <color name="ic_bg_fertile">#E5F9DF</color>
+    <color name="ic_bg_ovulation">#E6F3FF</color>
+    <color name="ic_bg_luteal">#FFECE2</color>
+    <color name="ic_bg_pms">#E9E2FF</color>
 </resources>
