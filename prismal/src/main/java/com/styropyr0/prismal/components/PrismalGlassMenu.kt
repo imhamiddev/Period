@@ -147,6 +147,11 @@ fun PrismalGlassMenu(
 
     if (!expanded && morph <= 0.2f) return
 
+    // A Dialog is a separate window: it re-reads the *system* theme and may flip the layout direction,
+    // so carry the caller's configuration / direction into it.
+    val outerConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val outerDirection = LocalLayoutDirection.current
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -154,6 +159,14 @@ fun PrismalGlassMenu(
             decorFitsSystemWindows = false
         )
     ) {
+        // the scrim is drawn by the menu itself: no extra window dim
+        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        androidx.compose.runtime.SideEffect { dialogWindow?.setDimAmount(0f) }
+        // position maths below uses window coordinates (left to right), so lay the popup out LTR
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalConfiguration provides outerConfig,
+            LocalLayoutDirection provides LayoutDirection.Ltr,
+        ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenWidthPx = constraints.maxWidth.toFloat()
             val screenHeightPx = constraints.maxHeight.toFloat()
@@ -261,9 +274,13 @@ fun PrismalGlassMenu(
                         .wrapContentHeight(Alignment.Top, unbounded = true)
                         .width(with(density) { menuWidthPx.toDp() })
                         .onSizeChanged { contentHeightPx = it.height },
-                    content = content
+                    content = {
+                        // menu items themselves keep the app's direction (RTL text, checkmark side)
+                        androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides outerDirection) { content() }
+                    }
                 )
             }
+        }
         }
     }
 }
