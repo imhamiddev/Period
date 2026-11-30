@@ -628,6 +628,14 @@ object Fa {
         )),
     )
 
+    /** Local calendar day of an ISO timestamp, or null if it can't be parsed. */
+    fun dayOf(iso: String): LocalDate? =
+        runCatching { java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+
+    /** Local time of day (HH:mm, Persian digits) of an ISO timestamp. */
+    fun hm(iso: String): String =
+        runCatching { digits(java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))) }.getOrDefault("")
+
     fun ago(iso: String): String {
         val t = runCatching { java.time.OffsetDateTime.parse(iso).toInstant() }.getOrNull() ?: return ""
         val m = java.time.Duration.between(t, java.time.Instant.now()).toMinutes().coerceAtLeast(0)

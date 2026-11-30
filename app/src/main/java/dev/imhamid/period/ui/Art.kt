@@ -158,7 +158,7 @@ fun LunarRing(engine: CycleEngine?, ov: Overview?, size: Dp = 300.dp, mood: Face
                 drawCircle(tint, 9.dp.toPx(), k)
             }
         }
-        Mascot(mood, lerp(tint, Color.White, 0.2f), Modifier.size(inner).clip(CircleShape), scale = 0.6f)
+        Mascot(mood, lerp(tint, Color.White, 0.2f), Modifier.size(inner).clip(CircleShape), scale = 0.9f)
         Box(Modifier.size(size).padding(top = size * 0.16f), contentAlignment = Alignment.TopCenter) { content() }
     }
 }
