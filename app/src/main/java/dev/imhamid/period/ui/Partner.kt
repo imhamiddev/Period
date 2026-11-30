@@ -137,10 +137,16 @@ internal fun MessagesCard(vm: AppVM) {
     val received = s.inbox.filter { it.toId == s.me.id }.take(3)
     LaunchedEffect(s.inbox) { if (received.any { it.readAt == null }) vm.markRead() }
     var sent by remember { mutableStateOf<String?>(null) }
-    var custom by rememberSaveable { mutableStateOf("") }
-    var editSaved by remember { mutableStateOf(false) }
+    var catIdx by rememberSaveable { mutableStateOf(0) }
     var target by remember { mutableStateOf<String?>(null) }
     val activePairs = s.pairs.filter { it.status == "active" }
+    // she writes to everyone; he sees the romantic / spicy sections only when the connection is a partner
+    val cats = when {
+        isHer -> Fa.herMessageCategories
+        Fa.isPartnerLabel(s.activePair?.label) -> Fa.partnerMessageCategories
+        else -> Fa.supportMessageCategories
+    }
+    val cat = cats[catIdx.coerceIn(0, cats.lastIndex)]
     LaunchedEffect(sent) { if (sent != null) { delay(1700); sent = null } }
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -169,44 +175,24 @@ internal fun MessagesCard(vm: AppVM) {
             }
             Txt(if (isHer) "به پارتنرت خبر بده" else "یه پیام مهربون بفرست", 14.sp, color = C.Muted)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(if (isHer) Fa.herQuick else Fa.partnerQuick) { txt ->
-                    Chip(if (sent == txt) "ارسال شد" else txt, sent == txt, {
-                        if (sent == null) { sent = txt; vm.sendMessage(txt, target) }
-                    })
-                }
+                items(cats.size) { i -> Chip(cats[i].title, cats[i] == cat, { catIdx = i }) }
             }
-
-            // ---- my own saved messages
-            if (vm.savedMessages.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Txt("پیام‌های خودم", 14.sp, color = C.Muted, modifier = Modifier.weight(1f))
-                    Txt(
-                        if (editSaved) "تمام" else "ویرایش", 13.sp, FontWeight.Medium, C.Green,
-                        Modifier.pressable { editSaved = !editSaved }.padding(4.dp),
-                    )
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(vm.savedMessages) { txt ->
-                        Chip(if (editSaved) "  $txt" else if (sent == txt) "ارسال شد" else txt, sent == txt, {
-                            if (editSaved) vm.deleteSavedMessage(txt)
-                            else if (sent == null) { sent = txt; vm.sendMessage(txt, target) }
-                        })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cat.items.forEach { txt ->
+                    val done = sent == txt
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (done) C.PinkSoft else C.SurfaceAlt)
+                            .pressable { if (sent == null) { sent = txt; vm.sendMessage(txt, target) } }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Txt(txt, 15.sp, modifier = Modifier.weight(1f))
+                        if (done) Icon(Icons.Rounded.Check, "ارسال شد", tint = C.Pink, modifier = Modifier.size(20.dp))
                     }
                 }
             }
-
-            // ---- free text
-            Field(custom, { custom = it.take(200) }, "پیام دلخواه", imeAction = androidx.compose.ui.text.input.ImeAction.Done, onDone = {
-                if (custom.isNotBlank()) { vm.sendMessage(custom.trim(), target); custom = "" }
-            })
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) {
-                    PrimaryButton("ارسال", { vm.sendMessage(custom.trim(), target); custom = "" }, enabled = custom.isNotBlank())
-                }
-                Box(Modifier.weight(1f)) {
-                    PrimaryButton("ذخیره برای بعد", { vm.saveMessage(custom); custom = "" }, kind = BtnKind.Lime, enabled = custom.isNotBlank())
-                }
-            }
+            Txt("پیام‌ها بعد از ۷ روز خودکار پاک می‌شن.", 12.sp, color = C.Muted)
         }
     }
 }

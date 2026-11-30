@@ -77,11 +77,6 @@ class SessionStore(ctx: Context) {
         }.toMap()
         set(v) = setSecure("pair_labels", v.entries.joinToString("\u001F") { "${it.key}=${it.value}" })
 
-    /** User-written quick messages (kept on this device). */
-    var savedMessages: List<String>
-        get() = (getSecure("saved_msgs") ?: "").split('\u001F').filter { it.isNotBlank() }
-        set(v) = setSecure("saved_msgs", v.joinToString("\u001F"))
-
     val signedIn: Boolean get() = !refresh.isNullOrEmpty() && !uid.isNullOrEmpty()
 
     fun save(r: AuthResponse) {

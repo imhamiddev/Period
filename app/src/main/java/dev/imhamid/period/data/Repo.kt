@@ -227,7 +227,9 @@ class Repo(private val store: SessionStore) {
     }
 
     suspend fun messages(): List<Message> {
-        val s = authed("GET", "/rest/v1/messages?select=*&order=created_at.desc&limit=30")
+        // messages live for 7 days (the server purges them too; this keeps the app consistent before it does)
+        val since = java.time.Instant.now().minus(7, java.time.temporal.ChronoUnit.DAYS).toString()
+        val s = authed("GET", "/rest/v1/messages?select=*&created_at=gte.$since&order=created_at.desc&limit=30")
         return json.decodeFromString(ListSerializer(Message.serializer()), s)
     }
 

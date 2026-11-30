@@ -107,7 +107,10 @@ fun HomeTab(vm: AppVM) {
                     if (!isHer && owner != null) Txt("چرخه‌ی $name", 14.sp, color = C.Muted, modifier = Modifier.padding(bottom = 8.dp))
                     val mood = faceOfDay(s.days[today]) ?: faceOfPhase(ov?.phase)
                     LunarRing(engine, ov, size = 300.dp, mood = mood) { RingCenter(ov, isHer) }
-                    Spacer(Modifier.height(18.dp))
+                    ringLine(ov)?.let { line ->
+                        Txt(line, 14.sp, FontWeight.Medium, C.Muted, modifier = Modifier.padding(top = 14.dp), align = TextAlign.Center)
+                    }
+                    Spacer(Modifier.height(16.dp))
                     if (isHer) BigButton("ویرایش پریود", { vm.push(Screen.EditPeriod) }, Modifier.width(190.dp).height(46.dp))
                     else BigButton("ارسال پیام", { vm.push(Screen.Partner) }, Modifier.width(190.dp).height(46.dp))
                 }
@@ -164,24 +167,33 @@ fun HomeTab(vm: AppVM) {
                 }
             }
 
-            // ---- partner: one-tap reactions
+            // ---- partner: one-tap reactions (each one asks for confirmation, in case of an accidental touch)
             if (!isHer && s.activePair != null && owner != null) {
-                val todayLog = s.days[today]
-                val moodText = todayLog?.moods.orEmpty().mapNotNull { Catalog.mood(it)?.label }.joinToString("، ")
-                    .ifBlank { todayLog?.mood?.let { Fa.moodNames[it - 1] }.orEmpty() }
                 var sentLabel by remember { mutableStateOf<String?>(null) }
+                var pending by remember { mutableStateOf<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, String>?>(null) }
                 androidx.compose.runtime.LaunchedEffect(sentLabel) { if (sentLabel != null) { kotlinx.coroutines.delay(2500); sentLabel = null } }
+                pending?.let { p ->
+                    ConfirmDialog(
+                        title = "ارسال به $name؟",
+                        text = "«${p.third}» برای $name فرستاده می‌شه.",
+                        confirm = "ارسال",
+                        danger = false,
+                        onConfirm = { vm.sendMessage(p.third); sentLabel = p.second; pending = null },
+                        onDismiss = { pending = null },
+                    )
+                }
                 Panel {
                     Txt("واکنش سریع", 14.sp, color = C.Muted)
-                    Txt(if (moodText.isNotBlank()) "حال امروز $name: $moodText" else "با یه لمس به $name بگو کنارشی", 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                    Txt("با یه لمس به $name بگو کنارشی", 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         listOf(
                             Triple(Icons.Rounded.Favorite, "دوستت دارم", "دوستت دارم"),
                             Triple(Icons.Rounded.Check, "فهمیدم", "فهمیدم، کنارتم"),
                             Triple(Icons.Rounded.DirectionsRun, "دارم میام", "دارم میام پیشت"),
                             Triple(Icons.Rounded.QuestionAnswer, "چیزی لازمه؟", "چیزی لازم داری؟"),
-                        ).forEach { (ic, label, msg) ->
-                            Column(Modifier.width(76.dp).pressable { vm.sendMessage(msg); sentLabel = label }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        ).forEach { item ->
+                            val (ic, label, _) = item
+                            Column(Modifier.width(76.dp).pressable { pending = item }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(54.dp).clip(CircleShape).background(if (sentLabel == label) C.Pink else C.PinkSoft), contentAlignment = Alignment.Center) {
                                     Icon(if (sentLabel == label) Icons.Rounded.Check else ic, null, tint = if (sentLabel == label) Color.White else C.Pink)
                                 }
@@ -192,24 +204,43 @@ fun HomeTab(vm: AppVM) {
                 }
             }
 
-            // ---- daily mood of the partner-role person (he logs it, she reads it)
-            if (!isHer && s.activePair != null) {
-                val mine = s.partnerDays[today]?.moods.orEmpty()
-                Panel {
-                    Txt("حال امروز من", 14.sp, color = C.Muted)
-                    Txt(if (mine.isEmpty()) "حالت چطوره؟ $name هم می‌بینه" else "ثبت شد؛ هر وقت خواستی عوضش کن", 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(Catalog.moods) { _, m ->
-                            Chip(m.label, m.id in mine, { vm.savePartnerMood(if (m.id in mine) mine - m.id else mine + m.id) })
-                        }
+            // ---- today's mood: the partner's mood sits right next to mine (he logs his, she reads it)
+            if (s.activePair != null) {
+                val otherId = if (isHer) s.activePair?.partnerId else owner?.id
+                val otherName = (if (isHer) otherId?.let { s.others[it]?.name } else owner?.name)?.takeIf { it.isNotBlank() } ?: "پارتنرت"
+                val otherMoods = if (isHer) s.partnerDays[today]?.moods.orEmpty()
+                else s.days[today]?.moods.orEmpty()
+                val otherText = otherMoods.mapNotNull { Catalog.mood(it)?.label }.joinToString("، ")
+                    .ifBlank { if (isHer) "" else s.days[today]?.mood?.let { Fa.moodNames[it - 1] }.orEmpty() }
+                if (isHer) {
+                    if (otherText.isNotBlank()) Panel {
+                        Txt("حال امروز $otherName", 14.sp, color = C.Muted)
+                        Txt(otherText, 16.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
                     }
-                }
-            }
-            if (isHer && s.activePair != null) {
-                val theirs = s.partnerDays[today]?.moods.orEmpty().mapNotNull { Catalog.mood(it)?.label }
-                if (theirs.isNotEmpty()) Panel {
-                    Txt("حال امروز پارتنرت", 14.sp, color = C.Muted)
-                    Txt(theirs.joinToString("، "), 16.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+                } else {
+                    val saved = s.partnerDays[today]?.moods.orEmpty()
+                    // nothing is saved until he taps "ثبت"
+                    var draft by remember(saved) { mutableStateOf(saved.toSet()) }
+                    Panel {
+                        Txt("حال امروز $otherName", 14.sp, color = C.Muted)
+                        Txt(otherText.ifBlank { "هنوز ثبت نکرده" }, 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
+                        Spacer(Modifier.height(14.dp))
+                        Txt("حال امروز من", 14.sp, color = C.Muted)
+                        Txt(if (saved.isEmpty()) "حالت چطوره؟ $otherName هم می‌بینه" else "ثبت شد؛ هر وقت خواستی عوضش کن", 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(Catalog.moods) { _, m ->
+                                Chip(m.label, m.id in draft, { draft = if (m.id in draft) draft - m.id else draft + m.id })
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        BigButton(
+                            "ثبت",
+                            { vm.savePartnerMood(Catalog.moods.map { it.id }.filter { it in draft }) },
+                            Modifier.fillMaxWidth().height(46.dp),
+                            enabled = draft.isNotEmpty() && draft != saved.toSet(),
+                        )
+                    }
                 }
             }
 
@@ -284,17 +315,21 @@ private fun RingCenter(ov: Overview?, isHer: Boolean) {
     val day = ov.periodDay ?: ov.cycleDay ?: 1
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Txt(Fa.n(day), 54.sp, FontWeight.Bold, lineHeight = 60.sp)
-            Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+            Txt(Fa.n(day), 50.sp, FontWeight.Bold, lineHeight = 56.sp)
+            Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp, bottom = 9.dp))
         }
         Txt(Fa.phaseName(ov.phase), 15.sp, FontWeight.Medium, phaseColor(ov.phase).let { if (ov.phase == Phase.MENSTRUAL || ov.phase == Phase.PMS || ov.phase == Phase.LUTEAL) it else C.Text })
-        val line = when {
-            ov.lateDays > 0 -> "${Fa.n(ov.lateDays)} روز تأخیر"
-            (ov.daysToOvulation ?: -1) >= 0 && ov.phase != Phase.OVULATION -> "تخمک‌گذاری · ${Fa.daysText(ov.daysToOvulation ?: 0)}"
-            ov.daysToPeriod != null -> "پریود بعدی · ${Fa.daysText(ov.daysToPeriod)}"
-            else -> Fa.phaseHint(ov.phase)
-        }
-        Txt(line, 12.sp, color = C.Muted, align = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** The one-line "what's next" hint; shown under the dial so the dial itself only holds the day and the phase. */
+private fun ringLine(ov: Overview?): String? {
+    if (ov == null || !ov.hasData) return null
+    return when {
+        ov.lateDays > 0 -> "${Fa.n(ov.lateDays)} روز تأخیر"
+        (ov.daysToOvulation ?: -1) >= 0 && ov.phase != Phase.OVULATION -> "تخمک‌گذاری · ${Fa.daysText(ov.daysToOvulation ?: 0)}"
+        ov.daysToPeriod != null -> "پریود بعدی · ${Fa.daysText(ov.daysToPeriod)}"
+        else -> Fa.phaseHint(ov.phase)
     }
 }
 
