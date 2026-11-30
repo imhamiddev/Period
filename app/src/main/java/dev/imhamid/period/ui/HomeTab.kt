@@ -192,6 +192,27 @@ fun HomeTab(vm: AppVM) {
                 }
             }
 
+            // ---- daily mood of the partner-role person (he logs it, she reads it)
+            if (!isHer && s.activePair != null) {
+                val mine = s.partnerDays[today]?.moods.orEmpty()
+                Panel {
+                    Txt("حال امروز من", 14.sp, color = C.Muted)
+                    Txt(if (mine.isEmpty()) "حالت چطوره؟ $name هم می‌بینه" else "ثبت شد؛ هر وقت خواستی عوضش کن", 15.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(Catalog.moods) { _, m ->
+                            Chip(m.label, m.id in mine, { vm.savePartnerMood(if (m.id in mine) mine - m.id else mine + m.id) })
+                        }
+                    }
+                }
+            }
+            if (isHer && s.activePair != null) {
+                val theirs = s.partnerDays[today]?.moods.orEmpty().mapNotNull { Catalog.mood(it)?.label }
+                if (theirs.isNotEmpty()) Panel {
+                    Txt("حال امروز پارتنرت", 14.sp, color = C.Muted)
+                    Txt(theirs.joinToString("، "), 16.sp, FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+
             // ---- phases
             Panel {
                 SectionHeader("فازهای چرخه قاعدگی", onMore = { vm.push(Screen.PhaseInfo(Content.phaseIndex(ov?.phase))) })
