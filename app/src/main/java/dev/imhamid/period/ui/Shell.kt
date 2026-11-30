@@ -54,8 +54,22 @@ val LocalGlassBackdrop = androidx.compose.runtime.compositionLocalOf<com.styropy
 /** Space the floating glass bar takes at the bottom, so scrolling content can end above it. */
 val LocalBarSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
+/** The app is light-only, so the glass components (which follow the system theme) must render their light variant. */
 @Composable
 fun HomeScreen(vm: AppVM) {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val lightCfg = remember(cfg) {
+        android.content.res.Configuration(cfg).apply {
+            uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or android.content.res.Configuration.UI_MODE_NIGHT_NO
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides lightCfg) {
+        HomeScreenContent(vm)
+    }
+}
+
+@Composable
+private fun HomeScreenContent(vm: AppVM) {
     BackHandler(enabled = vm.stack.isNotEmpty() || vm.tab != 0) {
         if (!vm.pop()) vm.tab = 0
     }
