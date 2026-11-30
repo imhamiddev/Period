@@ -82,6 +82,13 @@ fun HomeTab(vm: AppVM) {
     var menu by remember { mutableStateOf(false) }
     // "partner status": he sees her mood of the day (or the face of her phase); she sees her partner's mood of the day
     val ringMood = faceOfDay(s.days[today]) ?: faceOfPhase(ov?.phase)
+    // launcher icon follows the tracked person's phase (can be switched off in Settings)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val iconKey = if (vm.prefBool("dyn_icon", true)) AppIcon.keyOf(ov?.phase) else "default"
+    androidx.compose.runtime.LaunchedEffect(iconKey) {
+        kotlinx.coroutines.delay(1500)
+        AppIcon.apply(ctx.applicationContext, iconKey)
+    }
     val logoFace = if (isHer) faceOfDay(s.partnerDays[today]) ?: FaceKind.Smile else ringMood
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.pullRefresh() }, modifier = Modifier.fillMaxSize()) {
