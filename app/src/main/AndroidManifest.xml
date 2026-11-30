@@ -21,11 +21,105 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Period">
+        </activity>
+
+        <activity-alias
+            android:name=".IconDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_default"
+            android:roundIcon="@mipmap/ic_launcher_default"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPeriod"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_period"
+            android:roundIcon="@mipmap/ic_launcher_period"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconFollicular"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_follicular"
+            android:roundIcon="@mipmap/ic_launcher_follicular"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconFertile"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fertile"
+            android:roundIcon="@mipmap/ic_launcher_fertile"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOvulation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ovulation"
+            android:roundIcon="@mipmap/ic_launcher_ovulation"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLuteal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_luteal"
+            android:roundIcon="@mipmap/ic_launcher_luteal"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPms"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pms"
+            android:roundIcon="@mipmap/ic_launcher_pms"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"
