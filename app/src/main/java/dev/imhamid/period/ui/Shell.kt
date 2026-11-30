@@ -124,6 +124,7 @@ private fun ScreenHost(vm: AppVM, sc: Screen) {
         Screen.LogTemp -> TempScreen(vm)
         Screen.MyCycles -> MyCyclesScreen(vm)
         Screen.Partner -> PartnerScreen(vm)
+        Screen.MessageHistory -> MessageHistoryScreen(vm)
         Screen.PersonalInfo -> PersonalInfoScreen(vm)
         Screen.Preferences -> PreferencesScreen(vm)
         Screen.CycleSettings -> CycleSettingsScreen(vm)

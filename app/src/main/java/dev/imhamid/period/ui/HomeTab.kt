@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,10 +60,11 @@ import java.time.LocalDate
 /** 0 = first day of the week chosen in Preferences (Saturday by default). */
 fun weekIndex(d: LocalDate): Int = (d.dayOfWeek.value - WeekCfg.start + 7) % 7
 
+/** App logo: the mascot on a disc tinted with the current phase; its face follows the partner's state. */
 @Composable
-private fun LogoMark() {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(C.PinkSoft), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.WaterDrop, null, tint = C.Pink, modifier = Modifier.size(22.dp))
+private fun LogoMark(face: FaceKind, tint: Color) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(lerp(Color.White, tint, 0.22f))) {
+        Mascot(face, lerp(tint, Color.White, 0.1f), Modifier.size(44.dp).clip(CircleShape), scale = 1f)
     }
 }
 
@@ -79,6 +80,9 @@ fun HomeTab(vm: AppVM) {
     val name = owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
     val unread = s.inbox.filter { it.toId == s.me.id && it.readAt == null }
     var menu by remember { mutableStateOf(false) }
+    // "partner status": he sees her mood of the day (or the face of her phase); she sees her partner's mood of the day
+    val ringMood = faceOfDay(s.days[today]) ?: faceOfPhase(ov?.phase)
+    val logoFace = if (isHer) faceOfDay(s.partnerDays[today]) ?: FaceKind.Smile else ringMood
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.pullRefresh() }, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -86,7 +90,7 @@ fun HomeTab(vm: AppVM) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(60.dp)) {
-                Box(Modifier.align(Alignment.CenterStart)) { LogoMark() }
+                Box(Modifier.align(Alignment.CenterStart)) { LogoMark(logoFace, phaseColor(ov?.phase)) }
                 Txt("لونا", 22.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
                 Box(Modifier.align(Alignment.CenterEnd)) {
                     Box(Modifier.size(44.dp).pressable(role = null) { menu = true }, contentAlignment = Alignment.Center) {
@@ -105,8 +109,7 @@ fun HomeTab(vm: AppVM) {
             Panel(padding = 20.dp) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!isHer && owner != null) Txt("چرخه‌ی $name", 14.sp, color = C.Muted, modifier = Modifier.padding(bottom = 8.dp))
-                    val mood = faceOfDay(s.days[today]) ?: faceOfPhase(ov?.phase)
-                    LunarRing(engine, ov, size = 300.dp, mood = mood) { RingCenter(ov, isHer) }
+                    LunarRing(engine, ov, size = 300.dp, mood = ringMood) { RingCenter(ov, isHer) }
                     ringLine(ov)?.let { line ->
                         Txt(line, 14.sp, FontWeight.Medium, C.Muted, modifier = Modifier.padding(top = 14.dp), align = TextAlign.Center)
                     }
@@ -314,10 +317,8 @@ private fun RingCenter(ov: Overview?, isHer: Boolean) {
     val inPeriod = ov.periodDay != null
     val day = ov.periodDay ?: ov.cycleDay ?: 1
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Txt(Fa.n(day), 50.sp, FontWeight.Bold, lineHeight = 56.sp)
-            Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp, bottom = 9.dp))
-        }
+        Txt(Fa.n(day), 50.sp, FontWeight.Bold, lineHeight = 56.sp)
+        Txt(if (inPeriod) "روز پریود" else "روز چرخه", 14.sp, color = C.Muted)
         Txt(Fa.phaseName(ov.phase), 15.sp, FontWeight.Medium, phaseColor(ov.phase).let { if (ov.phase == Phase.MENSTRUAL || ov.phase == Phase.PMS || ov.phase == Phase.LUTEAL) it else C.Text })
     }
 }

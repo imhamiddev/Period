@@ -134,8 +134,8 @@ internal fun LateCard(vm: AppVM, days: Int, isHer: Boolean, name: String, today:
 internal fun MessagesCard(vm: AppVM) {
     val s = vm.snap ?: return
     val isHer = s.me.role == "her"
-    val received = s.inbox.filter { it.toId == s.me.id }.take(3)
-    LaunchedEffect(s.inbox) { if (received.any { it.readAt == null }) vm.markRead() }
+    val latest = s.inbox.filter { it.fromId == s.me.id || it.toId == s.me.id }.take(3)
+    LaunchedEffect(s.inbox) { if (latest.any { it.toId == s.me.id && it.readAt == null }) vm.markRead() }
     var sent by remember { mutableStateOf<String?>(null) }
     var catIdx by rememberSaveable { mutableStateOf(0) }
     var target by remember { mutableStateOf<String?>(null) }
@@ -150,22 +150,14 @@ internal fun MessagesCard(vm: AppVM) {
     LaunchedEffect(sent) { if (sent != null) { delay(1700); sent = null } }
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Txt("پیام‌ها", 14.sp, color = C.Muted)
-            if (received.isEmpty()) Txt("هنوز پیامی نیومده.", 13.sp, color = C.Muted)
-            received.forEach { m ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.LimeSoft).padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        val from = s.pairs.firstOrNull { it.partnerId == m.fromId || it.herId == m.fromId }?.let { vm.personTitle(it) }
-                        if (from != null) Txt(from, 11.sp, FontWeight.Medium, C.OnSoft)
-                        Txt(m.body, 15.sp)
-                        Txt(Fa.ago(m.createdAt), 11.sp, color = C.Muted)
-                    }
-                    if (m.readAt == null) Box(Modifier.size(8.dp).clip(CircleShape).background(C.Green))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Txt("تاریخچه‌ی پیام‌ها", 14.sp, color = C.Muted, modifier = Modifier.weight(1f))
+                if (s.inbox.size > latest.size) {
+                    Txt("بیشتر", 13.sp, FontWeight.Medium, C.Pink, Modifier.clip(RoundedCornerShape(10.dp)).pressable { vm.push(Screen.MessageHistory) }.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
+            if (latest.isEmpty()) Txt("هنوز پیامی رد و بدل نشده.", 13.sp, color = C.Muted)
+            latest.forEach { m -> MessageBubble(vm, m, showAgo = true) }
             if (isHer && activePairs.size > 1) {
                 Txt("به کی پیام بدم؟", 14.sp, color = C.Muted)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,8 +229,11 @@ internal fun PairRowItem(vm: AppVM, p: PairRow, name: String) {
         val pending = p.status == "pending"
         ConfirmDialog(
             title = if (pending) "رد درخواست؟" else "قطع اتصال؟",
-            text = if (pending) "درخواست اتصال $name رد می‌شه." else "$name دیگه چرخه‌ی اشتراکی رو نمی‌بینه. هر وقت خواستی می‌شه دوباره وصل شد.",
+            text = if (pending) "درخواست اتصال $name رد می‌شه."
+            else "$name دیگه چرخه‌ی اشتراکی رو نمی‌بینه و نوتیف‌ها قطع می‌شن. تاریخچه‌ی پیام‌های بین‌تون هم پاک می‌شه. برای وصل شدن دوباره باید کد اتصال از نو وارد و تایید بشه.",
             confirm = if (pending) "رد کن" else "قطع کن",
+            warning = if (pending) null else "هشدار: ارتباط شما با $name قطع می‌شه و این کار برگشت‌پذیر نیست.",
+            countdown = if (pending) 0 else 3,
             onConfirm = { confirmRemove = false; vm.removePair(p.id) },
             onDismiss = { confirmRemove = false },
         )
@@ -303,3 +298,52 @@ internal fun ConnectCard(vm: AppVM, pairs: List<PairRow>) {
 }
 
 // ============================================================================ calendar tab
+
+/** One message, sent (pink) or received (green), with the other person's name and the time. */
+@Composable
+internal fun MessageBubble(vm: AppVM, m: dev.imhamid.period.data.Message, showAgo: Boolean = false) {
+    val s = vm.snap ?: return
+    val mine = m.fromId == s.me.id
+    val otherId = if (mine) m.toId else m.fromId
+    val who = s.pairs.firstOrNull { it.partnerId == otherId || it.herId == otherId }?.let { vm.personTitle(it) }
+        ?: s.others[otherId]?.name?.takeIf { it.isNotBlank() } ?: "پارتنر"
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (mine) C.PinkSoft else C.LimeSoft).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Txt(if (mine) "ارسال به $who" else "از $who", 11.sp, FontWeight.Medium, if (mine) C.Pink else C.OnSoft)
+            Txt(m.body, 15.sp)
+            Txt(if (showAgo) Fa.ago(m.createdAt) else Fa.hm(m.createdAt), 11.sp, color = C.Muted)
+        }
+        if (!mine && m.readAt == null) Box(Modifier.size(8.dp).clip(CircleShape).background(C.Green))
+    }
+}
+
+/** Full message history (sent + received), newest first, split into one section per day. */
+@Composable
+fun MessageHistoryScreen(vm: AppVM) {
+    val s = vm.snap ?: return
+    val today = rememberToday()
+    val all = remember(s.inbox, s.me.id) { s.inbox.filter { it.fromId == s.me.id || it.toId == s.me.id } }
+    LaunchedEffect(s.inbox) { if (all.any { it.toId == s.me.id && it.readAt == null }) vm.markRead() }
+    val byDay = remember(all) { all.groupBy { Fa.dayOf(it.createdAt) }.toList().sortedByDescending { it.first } }
+    Page {
+        TopBar("تاریخچه‌ی پیام‌ها", onBack = { vm.pop() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (all.isEmpty()) Txt("هنوز پیامی رد و بدل نشده.", 14.sp, color = C.Muted, modifier = Modifier.padding(top = 8.dp))
+            byDay.forEach { (day, msgs) ->
+                if (day != null) {
+                    val diff = ChronoUnit.DAYS.between(today, day).toInt()
+                    Txt(
+                        if (diff == 0 || diff == -1) Fa.daysText(diff) else Fa.date(day, "EEEE d MMMM"),
+                        14.sp, FontWeight.Bold, C.Muted, Modifier.padding(top = 8.dp),
+                    )
+                }
+                msgs.forEach { m -> MessageBubble(vm, m) }
+            }
+            Txt("پیام‌ها بعد از ۷ روز خودکار پاک می‌شن.", 12.sp, color = C.Muted, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
