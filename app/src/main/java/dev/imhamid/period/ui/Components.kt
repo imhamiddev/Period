@@ -352,14 +352,35 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     danger: Boolean = true,
+    /** Bold red line shown above [text] for destructive actions. */
+    warning: String? = null,
+    /** Seconds the confirm button stays disabled (counting down on the button itself). 0 = enabled at once. */
+    countdown: Int = 0,
 ) {
+    var left by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(countdown) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (left > 0) { kotlinx.coroutines.delay(1000); left -= 1 }
+    }
+    val ready = left <= 0
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = C.Surface,
         title = { Txt(title, 20.sp, FontWeight.Medium) },
-        text = { Txt(text, 14.sp, color = C.Muted) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                if (warning != null) {
+                    Txt(warning, 15.sp, FontWeight.Bold, C.Coral, lineHeight = 24.sp, modifier = Modifier.padding(bottom = 10.dp))
+                }
+                Txt(text, 14.sp, color = C.Muted)
+            }
+        },
         confirmButton = {
-            Txt(confirm, 15.sp, FontWeight.Medium, if (danger) C.Coral else C.Text, Modifier.pressable { onConfirm() }.padding(12.dp))
+            Txt(
+                if (ready) confirm else "$confirm (${Fa.n(left)})",
+                15.sp, FontWeight.Medium,
+                if (!ready) C.Muted.copy(alpha = 0.5f) else if (danger) C.Coral else C.Text,
+                if (ready) Modifier.pressable { onConfirm() }.padding(12.dp) else Modifier.padding(12.dp),
+            )
         },
         dismissButton = {
             Txt("انصراف", 15.sp, FontWeight.Medium, C.Text, Modifier.pressable { onDismiss() }.padding(12.dp))

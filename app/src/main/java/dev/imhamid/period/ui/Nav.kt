@@ -12,6 +12,7 @@ sealed class Screen {
     data object LogTemp : Screen()
     data object MyCycles : Screen()
     data object Partner : Screen()
+    data object MessageHistory : Screen()
     data object PersonalInfo : Screen()
     data object Preferences : Screen()
     data object CycleSettings : Screen()
