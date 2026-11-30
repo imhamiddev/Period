@@ -29,6 +29,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.lerp
+import dev.imhamid.period.engine.toEngine
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
@@ -85,11 +92,171 @@ fun TrackerTab(vm: AppVM) {
     val s = vm.snap ?: return
     val isHer = s.me.role == "her"
     var seg by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().height(60.dp)) { Txt("ترکر", 22.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.Center)) }
-        SegTabs(listOf("آمار ثبت‌ها", "سلامت"), seg, { seg = it })
-        if (seg == 0) LogCountTab(vm, s) else HealthTab(vm, s)
+    val name = s.owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
+    val segColors = listOf(C.Pink, PhasePal.Pms, C.Blue)
+    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Txt("ترکر", 22.sp, FontWeight.Bold)
+            Txt(if (isHer) "همه‌چیز درباره‌ی چرخه و سلامت تو" else "چرخه و حال‌وهوای $name، ساده و قابل‌فهم", 13.sp, color = C.Muted)
+        }
+        SegTabs(listOf("خلاصه", "آمار ثبت‌ها", "سلامت"), seg, { seg = it }, color = segColors[seg])
+        when (seg) {
+            0 -> OverviewTab(vm, s)
+            1 -> LogCountTab(vm, s)
+            else -> HealthTab(vm, s)
+        }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+// ============================================================================ overview (new)
+@Composable
+private fun OverviewTab(vm: AppVM, s: Snapshot) {
+    val isHer = s.me.role == "her"
+    val today = rememberToday()
+    val owner = s.owner
+    val engine = remember(owner, s.logs, today) { owner?.toEngine(today, s.logs) }
+    val ov = remember(engine) { engine?.overview() }
+    val cs = remember(s.logs, s.owner) { cycleStats(s) }
+    val name = owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
+
+    if (ov == null || !ov.hasData) {
+        Panel {
+            Txt("هنوز داده‌ای نیست", 18.sp, FontWeight.Bold)
+            Txt(if (isHer) "اولین پریودت رو ثبت کن تا خلاصه و پیش‌بینی‌ها اینجا ساخته بشن." else "وقتی $name چرخه‌ش رو ثبت کنه، خلاصه‌ی ساده‌ش اینجا نشون داده می‌شه.", 14.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp))
+        }
+        return
+    }
+
+    val tint = phaseColor(ov.phase)
+    val on = phaseOnColor(ov.phase)
+    val mood = faceOfDay(s.days[today]) ?: faceOfPhase(ov.phase)
+    val day = ov.periodDay ?: ov.cycleDay ?: 1
+
+    // ---- hero
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(tint, lerp(tint, Color.White, 0.4f))))) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(if (isHer) "امروز تو" else "امروزِ $name", 13.sp, FontWeight.Medium, on.copy(alpha = 0.85f))
+                Txt(Fa.phaseName(ov.phase), 28.sp, FontWeight.Bold, on, lineHeight = 36.sp)
+                Txt(Fa.phaseHint(ov.phase), 13.sp, color = on.copy(alpha = 0.92f), lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroPill(if (ov.periodDay != null) "روز ${Fa.n(day)} پریود" else "روز ${Fa.n(day)} چرخه", on)
+                    val next = when {
+                        ov.lateDays > 0 -> "${Fa.n(ov.lateDays)} روز تأخیر"
+                        ov.daysToPeriod != null -> "پریود ${Fa.daysText(ov.daysToPeriod)}"
+                        else -> null
+                    }
+                    if (next != null) HeroPill(next, on)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.38f))) {
+                Mascot(mood, lerp(tint, Color.White, 0.15f), Modifier.size(104.dp).clip(CircleShape), scale = 1f)
+            }
+        }
+    }
+
+    // ---- what it means / what to do
+    val tip = if (isHer) Fa.herTip(ov.phase) else Fa.partnerTip(ov.phase, name, Fa.isPartnerLabel(s.activePair?.label))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.AmberSoft).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(C.Amber), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            Spacer(Modifier.width(10.dp))
+            Txt(if (isHer) "نکته‌ی امروز" else "امروز چی‌کار کنم؟", 16.sp, FontWeight.Bold)
+        }
+        Txt(tip, 15.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+
+    // ---- colourful stat tiles
+    val tiles = listOfNotNull(
+        ov.nextPeriod?.let { Tile("پریود بعدی", Fa.daysText(ov.daysToPeriod ?: 0), Fa.range(it, ov.variability), Icons.Rounded.WaterDrop, C.Pink) },
+        ov.pmsStart?.let { Tile("شروع PMS", if (ov.inPms) "همین الان" else Fa.daysText(ov.daysToPms ?: 0), Fa.date(it), Icons.Rounded.Info, PhasePal.Pms) },
+        ov.ovulation?.let { Tile("تخمک‌گذاری", Fa.daysText(ov.daysToOvulation ?: 0), Fa.date(it), Icons.Rounded.Favorite, PhasePal.Ovulation) },
+        Tile("میانگین چرخه", cs.avgCycle?.let { "${Fa.n(it)} روز" } ?: "—", cs.avgPeriod?.let { "پریود ${Fa.n(it)} روزه" } ?: "", Icons.Rounded.CalendarMonth, PhasePal.Follicular),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { t -> ColorTile(t, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+
+    // ---- mood of the last 7 days
+    val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+    Panel {
+        Txt(if (isHer) "حال‌وهوای هفته‌ی تو" else "حال‌وهوای $name تو این هفته", 17.sp, FontWeight.Bold)
+        Txt("هر چهره یعنی حال اون روز؛ دایره‌ی خالی یعنی چیزی ثبت نشده", 12.sp, color = C.Muted, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            days.forEach { d ->
+                val k = faceOfDay(s.days[d])
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (k != null) Face(phaseColor(engine?.phaseOn(d)), k, 36.dp)
+                    else Box(Modifier.size(36.dp).clip(CircleShape).background(C.Track.copy(alpha = 0.5f)))
+                    Txt(Fa.jalaliDay(d), 12.sp, if (d == today) FontWeight.Bold else FontWeight.Normal, if (d == today) C.Pink else C.Muted, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+
+    // ---- regularity
+    val reg = when {
+        ov.variability <= 2 -> Triple("منظم", C.Green, "چرخه خیلی قابل‌پیش‌بینیه")
+        ov.variability <= 4 -> Triple("نسبتاً منظم", C.Amber, "گاهی چند روز جابه‌جا می‌شه")
+        else -> Triple("نامنظم", C.Orange, "پیش‌بینی‌ها تقریبی‌ان")
+    }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Surface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(reg.second.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ShowChart, null, tint = reg.second, modifier = Modifier.size(26.dp))
+        }
+        Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
+            Txt("نظم چرخه", 14.sp, color = C.Muted)
+            Txt(reg.first, 17.sp, FontWeight.Bold, reg.second)
+            Txt(reg.third, 12.sp, color = C.Muted)
+        }
+        Txt("±${Fa.n(ov.variability)} روز", 14.sp, FontWeight.Medium, reg.second)
+    }
+
+    // ---- phases primer (so a partner can understand every phase)
+    val cur = Content.phaseIndex(ov.phase)
+    Txt("آشنایی با فازها", 17.sp, FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        itemsIndexed(Content.phases) { i, p ->
+            Column(
+                Modifier.width(132.dp).clip(RoundedCornerShape(22.dp)).background(p.color.copy(alpha = 0.16f))
+                    .border(if (i == cur) 2.dp else 0.dp, p.color, RoundedCornerShape(22.dp))
+                    .pressable { vm.push(Screen.PhaseInfo(i)) }.padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Uterus(72.dp, p.soft)
+                Txt(p.short, 15.sp, FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Txt(if (i == cur) "الان اینجاست" else "فاز ${Fa.n(p.index)} از ۴", 11.sp, color = C.Muted)
+            }
+        }
+    }
+}
+
+private class Tile(val label: String, val value: String, val sub: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color)
+
+@Composable
+private fun ColorTile(t: Tile, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(22.dp)).background(t.color.copy(alpha = 0.16f)).padding(14.dp)) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(t.color), contentAlignment = Alignment.Center) {
+            Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Txt(t.value, 18.sp, FontWeight.Bold, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
+        Txt(t.label, 13.sp, FontWeight.Medium, C.Muted)
+        if (t.sub.isNotBlank()) Txt(t.sub, 11.sp, color = C.Muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun HeroPill(text: String, on: Color) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(on.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+        Txt(text, 12.sp, FontWeight.Medium, on, maxLines = 1)
     }
 }
 
@@ -110,20 +277,23 @@ private fun LogCountTab(vm: AppVM, s: Snapshot) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("میانگین پریود", cs.avgPeriod?.let { "${Fa.n(it)} روز" } ?: "—", Icons.Rounded.WaterDrop, Modifier.weight(1f))
-            StatTile("میانگین چرخه", cs.avgCycle?.let { "${Fa.n(it)} روز" } ?: "—", Icons.Rounded.CalendarMonth, Modifier.weight(1f))
+            StatTile("میانگین چرخه", cs.avgCycle?.let { "${Fa.n(it)} روز" } ?: "—", Icons.Rounded.CalendarMonth, Modifier.weight(1f), PhasePal.Pms)
         }
     }
 
     Panel {
-        Txt("جریان خونریزی", 18.sp, FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(C.Red), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.WaterDrop, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            Txt("جریان خونریزی", 18.sp, FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+        }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) { Catalog.flows.forEach { f -> FlowOpt(f.id, false, flowCounts[f.id] ?: 0, null, Modifier.weight(1f)) } }
     }
 
-    CountPanel("علائم", symCounts.map { Triple(Catalog.symptom(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.symptom(it.key)?.label ?: Fa.symptomName(it.key), it.value) }, C.PinkSoft)
-    CountPanel("حال‌وهوا", moodCounts.map { Triple(Catalog.mood(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.mood(it.key)?.label ?: it.key, it.value) }, C.AmberSoft)
+    CountPanel("علائم", C.Pink, Icons.Rounded.WaterDrop, symCounts.map { Triple(Catalog.symptom(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.symptom(it.key)?.label ?: Fa.symptomName(it.key), it.value) })
+    CountPanel("حال‌وهوا", PhasePal.Follicular, Icons.Rounded.Favorite, moodCounts.map { Triple(Catalog.mood(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.mood(it.key)?.label ?: it.key, it.value) })
     PatternPanel(s)
-    if (isHer) CountPanel("پیشگیری و دارو", medCounts.map { Triple(Catalog.medicine(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.medicine(it.key)?.label ?: it.key, it.value) }, C.SurfaceAlt)
+    if (isHer) CountPanel("پیشگیری و دارو", C.Blue, Icons.Rounded.Info, medCounts.map { Triple(Catalog.medicine(it.key)?.icon ?: Icons.Rounded.Circle, Catalog.medicine(it.key)?.label ?: it.key, it.value) })
 }
 
 @Composable
@@ -160,10 +330,14 @@ private fun PatternPanel(s: Snapshot) {
 }
 
 @Composable
-private fun CountPanel(title: String, items: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, Int>>, bg: Color) {
+private fun CountPanel(title: String, accent: Color, headIcon: androidx.compose.ui.graphics.vector.ImageVector, items: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, Int>>) {
     var all by remember { mutableStateOf(false) }
     Panel {
-        Txt(title, 18.sp, FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) { Icon(headIcon, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            Txt(title, 18.sp, FontWeight.Bold, modifier = Modifier.padding(start = 10.dp).weight(1f))
+            if (items.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp)) { Txt("${Fa.n(items.sumOf { it.third })} ثبت", 12.sp, FontWeight.Medium, C.Text) }
+        }
         Spacer(Modifier.height(12.dp))
         if (items.isEmpty()) {
             Txt("هنوز چیزی ثبت نشده.", 14.sp, color = C.Muted)
@@ -188,13 +362,13 @@ private fun CountPanel(title: String, items: List<Triple<androidx.compose.ui.gra
 }
 
 @Composable
-private fun StatTile(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(C.SurfaceAlt).padding(14.dp)) {
+private fun StatTile(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, tint: Color = C.Pink) {
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.14f)).padding(14.dp)) {
         Column {
             Txt(value, 20.sp, FontWeight.Bold)
             Txt(label, 12.sp, color = C.Muted)
         }
-        Icon(icon, null, tint = C.Pink, modifier = Modifier.align(Alignment.BottomEnd).size(34.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.align(Alignment.BottomEnd).size(34.dp))
     }
 }
 
