@@ -109,6 +109,8 @@ class Snapshot(
     val inbox: List<Message> = emptyList(),
     val body: Body? = null,
     val health: Map<java.time.LocalDate, HealthLog> = emptyMap(),
+    /** Daily moods of the partner-role person (read by her, written by him). */
+    val partnerDays: Map<java.time.LocalDate, DayLog> = emptyMap(),
 ) {
     fun with(
         logs: Set<java.time.LocalDate> = this.logs,
@@ -116,9 +118,10 @@ class Snapshot(
         inbox: List<Message> = this.inbox,
         body: Body? = this.body,
         health: Map<java.time.LocalDate, HealthLog> = this.health,
-    ) = Snapshot(me, pairs, others, owner, logs, days, inbox, body, health)
+        partnerDays: Map<java.time.LocalDate, DayLog> = this.partnerDays,
+    ) = Snapshot(me, pairs, others, owner, logs, days, inbox, body, health, partnerDays)
 
-    fun withMe(m: Profile) = Snapshot(m, pairs, others, if (owner?.id == m.id) m else owner, logs, days, inbox, body, health)
+    fun withMe(m: Profile) = Snapshot(m, pairs, others, if (owner?.id == m.id) m else owner, logs, days, inbox, body, health, partnerDays)
 
     val activePair: PairRow? get() = pairs.firstOrNull { it.status == "active" }
 }
