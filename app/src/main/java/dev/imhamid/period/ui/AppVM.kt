@@ -108,9 +108,14 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun houseSell(id: String) = houseCall { this.houseSell(id) }
     fun houseTheme(id: String) = houseCall { this.houseTheme(id) }
     fun houseRemove(uid: String) = houseCall { this.houseRemove(uid) }
-    fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseCall { this.housePut(uid, item, x, z, r) }
+    private var decorDay: LocalDate? = null
+    fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) {
+        houseCall { this.housePut(uid, item, x, z, r) }
+        val today = LocalDate.now()
+        if (decorDay != today) { decorDay = today; houseReward("decor") }
+    }
 
-    /** Earn coins: kind = login | log | msg. Silent when you have no partner yet or the SQL isn't installed. */
+    /** Earn coins: kind = login | log | mood | msg | decor. Silent when you have no partner yet or the SQL isn't installed. */
     fun houseReward(kind: String) {
         if (!signedIn) return
         viewModelScope.launch {
@@ -477,6 +482,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The partner-role person logs today's mood (shown to her, pays coins once a day). */
+    fun savePartnerMood(moods: List<String>) {
+        val s = snap ?: return
+        if (s.me.role != "partner") return
+        val day = LocalDate.now()
+        val dl = DayLog(s.me.id, day.toString(), Catalog.valenceOf(moods), null, emptyList(), moods)
+        snap = s.with(partnerDays = s.partnerDays + (day to dl))
+        queue(PendingOp("daylog", day = day.toString(), payload = dev.imhamid.period.data.Api.json.encodeToString(DayLog.serializer(), dl)))
+        dayJobs[day]?.cancel()
+        dayJobs[day] = viewModelScope.launch {
+            delay(450)
+            flushNow()
+            if (pendingChanges == 0 && moods.isNotEmpty()) houseReward("mood")
+        }
+    }
+
     /** "Edit period" screen: replaces the whole set of bleeding days in one go. */
     fun applyPeriodDays(newSet: Set<LocalDate>) {
         val s = snap ?: return
@@ -540,7 +561,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         queue(PendingOp("health", day = day.toString(), payload = Api.json.encodeToString(HealthLog.serializer(), hl)))
         viewModelScope.launch {
             flushNow()
-            if (pendingChanges == 0) houseReward("log")
+            if (pendingChanges == 0) { houseReward("log"); if (moods.isNotEmpty()) houseReward("mood") }
         }
         draft = null
         return true

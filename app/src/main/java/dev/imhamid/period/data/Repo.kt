@@ -256,12 +256,17 @@ class Repo(private val store: SessionStore) {
         val ids = pairs.map { if (me.role == "her") it.partnerId else it.herId }.distinct()
         val others = profilesIn(ids)
         return when (me.role) {
-            "her" -> Snapshot(me, pairs, others, me, logs(me.id)).extras()
+            "her" -> {
+                val base = Snapshot(me, pairs, others, me, logs(me.id)).extras()
+                val pid = pairs.firstOrNull { it.status == "active" }?.partnerId
+                if (pid == null) base else base.with(partnerDays = optional<Map<LocalDate, DayLog>>(emptyMap()) { dayLogs(pid) })
+            }
             "partner" -> {
                 val active = pairs.firstOrNull { it.status == "active" }
                 val owner = active?.let { others[it.herId] }
                 val logs = if (owner != null) optional<Set<LocalDate>>(emptySet()) { logs(owner.id) } else emptySet()
-                Snapshot(me, pairs, others, owner, logs).extras()
+                val base = Snapshot(me, pairs, others, owner, logs).extras()
+                base.with(partnerDays = optional<Map<LocalDate, DayLog>>(emptyMap()) { dayLogs(me.id) })
             }
             else -> Snapshot(me, pairs, others, null, emptySet())
         }
@@ -295,7 +300,7 @@ class Repo(private val store: SessionStore) {
     }
 
     suspend fun houseGet() = houseRpc("home_get")
-    /** kind: login | log | msg. The server decides how many coins that is worth. */
+    /** kind: login | log | mood | msg | decor. The server decides how many coins that is worth. */
     suspend fun houseReward(kind: String) = houseRpc("home_reward") { put("p_kind", kind) }
     suspend fun houseBuy(item: String) = houseRpc("home_buy") { put("p_item", item) }
     suspend fun houseSell(item: String) = houseRpc("home_sell") { put("p_item", item) }
