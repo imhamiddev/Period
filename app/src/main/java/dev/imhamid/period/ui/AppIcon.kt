@@ -26,8 +26,21 @@ object AppIcon {
     private fun component(ctx: Context, key: String) =
         ComponentName(ctx.packageName, "dev.imhamid.period.Icon" + key.replaceFirstChar { it.uppercase() })
 
+    /** Remembers which icon should be shown; it is only switched once the user has left the app (see [applyPending]). */
+    fun want(ctx: Context, key: String) {
+        if (key !in keys) return
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("want", key).apply()
+    }
+
+    /** Called from Activity.onStop: switching while the app is on screen can make some launchers close it. */
+    fun applyPending(ctx: Context) {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = sp.getString("want", null) ?: return
+        apply(ctx, key)
+    }
+
     /** Switches the launcher icon to [key]; does nothing when it is already the active one. */
-    fun apply(ctx: Context, key: String) {
+    private fun apply(ctx: Context, key: String) {
         if (key !in keys) return
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (sp.getString("active", null) == key) return
