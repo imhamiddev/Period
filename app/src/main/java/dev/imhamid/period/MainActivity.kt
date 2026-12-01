@@ -63,6 +63,8 @@ import dev.imhamid.period.ui.Route
 import dev.imhamid.period.ui.RoleScreen
 import dev.imhamid.period.ui.SetupScreen
 import dev.imhamid.period.ui.CompleteProfileScreen
+import dev.imhamid.period.ui.AppOffScreen
+import dev.imhamid.period.ui.BlockedScreen
 import dev.imhamid.period.ui.Txt
 import dev.imhamid.period.ui.pressable
 import dev.imhamid.period.ui.UpdateBanner
@@ -118,7 +120,7 @@ private fun Root(vm: AppVM, locked: Boolean, onUnlock: () -> Unit) {
     LaunchedEffect(route) {
         if (route == Route.Home && Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.checkUpdate() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.checkUpdate(); vm.checkStatus() }
     LaunchedEffect(locked) { if (locked) onUnlock() }
     LaunchedEffect(vm.error) {
         if (vm.error != null) { delay(3600); vm.error = null }
@@ -154,6 +156,8 @@ private fun Root(vm: AppVM, locked: Boolean, onUnlock: () -> Unit) {
                         Route.Role -> RoleScreen(vm)
                         Route.Setup -> SetupScreen(vm)
                         Route.Complete -> CompleteProfileScreen(vm)
+                        Route.Off -> AppOffScreen(vm)
+                        Route.Blocked -> BlockedScreen(vm)
                         Route.Home -> HomeScreen(vm)
                     }
                 }
