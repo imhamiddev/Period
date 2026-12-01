@@ -280,7 +280,7 @@ fun HomeTab(vm: AppVM) {
             }
 
             // ---- today's tip
-            val tip = if (isHer) Fa.herTip(ov?.phase) else Fa.partnerTip(ov?.phase, name, Fa.isPartnerLabel(s.activePair?.label))
+            val tip = if (isHer) Fa.herTip(ov?.phase) else Fa.partnerTip(ov?.phase, name, Fa.relationOf(s.activePair?.label))
             Panel {
                 Txt("نکته‌ی امروز", 14.sp, color = C.Muted)
                 Spacer(Modifier.height(6.dp))

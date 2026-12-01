@@ -133,9 +133,10 @@ private fun BottomBar(vm: AppVM, backdrop: com.styropyr0.prismal.PrismalBackdrop
     ) {
         tabs.forEachIndexed { i, t ->
             val sel = com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex.current() == i
+            val idle = if (C.dark) androidx.compose.ui.graphics.Color(0xFFD0D0D0) else androidx.compose.ui.graphics.Color(0xFF555555)
             PrismalGlassBottomTab(onClick = { vm.tab = i }) {
-                Icon(t.icon, t.label, tint = if (sel) C.Pink else C.Muted, modifier = Modifier.size(24.dp))
-                Txt(t.label, 11.sp, if (sel) FontWeight.Bold else FontWeight.Medium, if (sel) C.Pink else C.Muted)
+                Icon(t.icon, t.label, tint = if (sel) C.Pink else idle, modifier = Modifier.size(24.dp))
+                Txt(t.label, 11.sp, if (sel) FontWeight.Bold else FontWeight.Medium, if (sel) C.Pink else idle)
             }
         }
     }

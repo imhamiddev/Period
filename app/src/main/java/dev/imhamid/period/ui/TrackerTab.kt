@@ -159,7 +159,7 @@ private fun OverviewTab(vm: AppVM, s: Snapshot) {
     }
 
     // ---- what it means / what to do
-    val tip = if (isHer) Fa.herTip(ov.phase) else Fa.partnerTip(ov.phase, name, Fa.isPartnerLabel(s.activePair?.label))
+    val tip = if (isHer) Fa.herTip(ov.phase) else Fa.partnerTip(ov.phase, name, Fa.relationOf(s.activePair?.label))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.AmberSoft).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(C.Amber), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
