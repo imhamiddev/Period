@@ -202,6 +202,11 @@ private fun SignUpForm(vm: AppVM) {
         Field(email, { email = it.trim() }, "ایمیل", keyboardType = KeyboardType.Email, ltr = true)
         Spacer(Modifier.height(14.dp))
         Field(pass, { pass = it }, "رمز عبور (حداقل ۸ کاراکتر)", password = true, imeAction = ImeAction.Done, onDone = { vm.signUp(name, email, pass) })
+        Txt(
+            if (pass.isEmpty()) "حداقل ۸ کاراکتر؛ بهتره ترکیبی از حرف و عدد باشه" else if (pass.length < dev.imhamid.period.data.PASSWORD_MIN) "${Fa.n(dev.imhamid.period.data.PASSWORD_MIN - pass.length)} کاراکتر دیگه لازمه" else "رمز مناسبه ✓",
+            12.sp, color = if (pass.isNotEmpty() && pass.length < dev.imhamid.period.data.PASSWORD_MIN) C.Red else if (pass.isEmpty()) C.Muted else C.Green,
+            modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+        )
         Spacer(Modifier.height(24.dp))
         BigButton("ثبت‌نام", { vm.signUp(name, email, pass) }, busy = vm.busy)
         Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.Center) {
@@ -418,6 +423,63 @@ fun SetupScreen(vm: AppVM) {
                 Txt("چند لحظه صبر کن", 14.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp))
             }
         }
+    }
+}
+
+// ============================================================================ complete profile
+/**
+ * Shown right after she opens the app when some answers are missing (older accounts, an interrupted setup, a
+ * migration that was not run yet…). It asks only for what is missing, one question per step.
+ */
+@Composable
+fun CompleteProfileScreen(vm: AppVM) {
+    val gaps = remember { vm.profileGaps() }
+    if (gaps.isEmpty()) { LaunchedEffect(Unit) { vm.completeSkipped = true }; return }
+    var idx by rememberSaveable { mutableIntStateOf(0) }
+    val today = rememberToday()
+    var birth by remember { mutableStateOf(today.minusYears(25)) }
+    var weight by remember { mutableStateOf(60.0) }
+    var height by remember { mutableStateOf(165.0) }
+    var last by remember { mutableStateOf(today.minusDays(14)) }
+    val total = gaps.size
+    val key = gaps[idx.coerceIn(0, total - 1)]
+    val isLast = idx >= total - 1
+    val back: (() -> Unit)? = if (idx > 0) ({ idx-- }) else null
+    val next: () -> Unit = {
+        if (!isLast) idx++ else vm.completeProfile(
+            birth.takeIf { "birth" in gaps }, weight.takeIf { "weight" in gaps }, height.takeIf { "height" in gaps }, last.takeIf { "last" in gaps },
+        )
+    }
+    val nowY = Fa.jalaliParts(today).first
+    StepScaffold(idx + 1, total, when (key) {
+        "birth" -> "تاریخ تولدت کیه؟"
+        "weight" -> "وزنت چقدره؟"
+        "height" -> "قدت چقدره؟"
+        else -> "آخرین پریودت کی شروع شد؟"
+    }, back, nextText = if (isLast) "تمام" else "ادامه", onNext = next) {
+        when (key) {
+            "birth" -> Box(Modifier.padding(horizontal = 24.dp)) { JalaliDatePicker(birth, nowY - 80, nowY - 8, { birth = it }) }
+            "weight" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Txt(Fa.digits(fmt1(weight)), 64.sp, FontWeight.Bold, C.Pink, lineHeight = 72.sp)
+                    Txt("کیلوگرم", 18.sp, color = C.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
+                }
+                Spacer(Modifier.height(30.dp))
+                RulerPicker(weight, 30, 200, { weight = it }, scale = 10)
+            }
+            "height" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Txt(Fa.digits(fmt1(height)), 64.sp, FontWeight.Bold, C.Pink, lineHeight = 72.sp)
+                    Txt("سانتی‌متر", 18.sp, color = C.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
+                }
+                Spacer(Modifier.height(30.dp))
+                RulerPicker(height, 120, 220, { height = Math.round(it).toDouble() }, scale = 1)
+            }
+            else -> Box(Modifier.padding(horizontal = 24.dp)) { JalaliDatePicker(last, nowY - 1, nowY, { last = if (it.isAfter(today)) today else it }) }
+        }
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 86.dp), contentAlignment = Alignment.BottomCenter) {
+        Txt("بعداً", 14.sp, FontWeight.Medium, C.Muted, Modifier.pressable { vm.completeSkipped = true }.padding(12.dp))
     }
 }
 
