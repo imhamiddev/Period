@@ -28,8 +28,25 @@ object Notifier {
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL, "یادآوری‌های چرخه", NotificationManager.IMPORTANCE_DEFAULT)
             ch.description = "PMS، پریود و تخمک‌گذاری"
-            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(ch)
+            val adm = NotificationChannel(ADMIN_CHANNEL, "پیام‌های لونا", NotificationManager.IMPORTANCE_HIGH)
+            adm.description = "اطلاعیه‌ها و پیام‌هایی که تیم لونا می‌فرسته"
+            nm.createNotificationChannel(adm)
         }
+    }
+
+    const val ADMIN_CHANNEL = "admin"
+
+    /** Shows what the owner sent (to everyone or to this account) since the last check. */
+    suspend fun pullAdmin(ctx: Context, store: SessionStore, repo: dev.imhamid.period.data.Repo) {
+        val since = store.adminSince
+        if (since == null) { store.adminSince = java.time.Instant.now().toString(); return }
+        val list = repo.adminInbox(since)
+        list.forEach { n ->
+            if (store.claim("adm-${n.id}")) post(ctx, "adm-${n.id}".hashCode(), n.title, n.body, ADMIN_CHANNEL)
+        }
+        list.maxByOrNull { it.id }?.let { store.adminSince = it.createdAt }
     }
 
     fun canPost(ctx: Context): Boolean =

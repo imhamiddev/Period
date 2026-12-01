@@ -22,6 +22,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         } catch (e: Exception) {
             // offline or server hiccup: fall through to the saved copy
         }
+        if (fresh != null) runCatching { Notifier.pullAdmin(applicationContext, store, repo) }
         val snap = fresh ?: Offline.load(store) ?: return Result.success()
         return try {
             Notifier.process(applicationContext, store, snap)
