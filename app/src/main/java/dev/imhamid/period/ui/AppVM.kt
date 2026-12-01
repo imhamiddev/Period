@@ -663,11 +663,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------ updates
-    fun checkUpdate() {
+    fun checkUpdate(manual: Boolean = false) {
         if (update is UpdateState.Downloading) return
         viewModelScope.launch {
             val r = Updater.check()
-            if (r is UpdateState.Available && update !is UpdateState.Ready) update = r
+            if (r is UpdateState.Available) {
+                if (update !is UpdateState.Ready) update = r
+                if (manual) toast("نسخه‌ی جدید ${Fa.digits(r.version)} آماده‌ی نصبه")
+            } else if (manual) {
+                toast(if (update is UpdateState.Ready) "نسخه‌ی جدید دانلود شده و آماده‌ی نصبه" else "نسخه‌ی جدیدی نیست؛ آخرین نسخه رو داری")
+            }
         }
     }
 
