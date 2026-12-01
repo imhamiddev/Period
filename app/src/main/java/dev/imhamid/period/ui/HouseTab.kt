@@ -125,7 +125,7 @@ fun HouseTab(vm: AppVM) {
                                 when (panel) {
                                     HousePanel.Shop -> ShopPanel(vm, st, ctl) { panel = HousePanel.None }
                                     HousePanel.Bag -> BagPanel(vm, st, ctl) { panel = HousePanel.None }
-                                    HousePanel.Missions -> MissionsPanel(st) { panel = HousePanel.None }
+                                    HousePanel.Missions -> MissionsPanel(st, vm.snap?.me?.role == "her") { panel = HousePanel.None }
                                     HousePanel.None -> {}
                                 }
                             }
@@ -324,7 +324,7 @@ private fun ColumnScope.BagPanel(vm: AppVM, st: HouseState, ctl: HouseController
 }
 
 @Composable
-private fun ColumnScope.MissionsPanel(st: HouseState, onClose: () -> Unit) {
+private fun ColumnScope.MissionsPanel(st: HouseState, isHer: Boolean, onClose: () -> Unit) {
     PanelHeader("سکه بگیر", onClose)
     Spacer(Modifier.height(8.dp))
     LazyColumn(modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,7 +333,7 @@ private fun ColumnScope.MissionsPanel(st: HouseState, onClose: () -> Unit) {
             TaskRow(m.title, "+${Fa.n(m.reward)} سکه", m.have, m.need, m.done)
         }
         item { Spacer(Modifier.height(2.dp)); Txt("کارهای خودت", 13.sp, FontWeight.Bold, C.Muted) }
-        items(st.daily()) { t -> TaskRow(t.title, t.reward, t.have, t.need, t.done) }
+        items(st.daily(isHer)) { t -> TaskRow(t.title, t.reward, t.have, t.need, t.done) }
         item {
             Spacer(Modifier.height(4.dp))
             Txt("هر ۷ روز پشت‌سرهم، ۵۰ سکه‌ی جایزه. سکه‌ها مال هر دوتونه.", 12.sp, color = C.Muted, lineHeight = 18.sp)

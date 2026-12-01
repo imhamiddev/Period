@@ -87,12 +87,12 @@ fun HouseState.missions(): List<HouseMission> {
 }
 
 /** Things you earn on your own today. */
-fun HouseState.daily(): List<HouseDaily> {
+fun HouseState.daily(isHer: Boolean = true): List<HouseDaily> {
     val mine = today[you] as? JsonObject ?: JsonObject(emptyMap())
-    return listOf(
+    return listOfNotNull(
         HouseDaily("ورود روزانه + پاداش پشت‌سرهم‌بودن", "۲۵ تا ۵۳ سکه (هفتمین روز +۱۰۰)", mine.n("login").coerceAtMost(1), 1),
         HouseDaily("ثبت حال امروز", "۲۵ سکه", mine.n("mood").coerceAtMost(1), 1),
-        HouseDaily("ثبت لاگ روز (پریود و علائم)", "۳۰ سکه", mine.n("log").coerceAtMost(1), 1),
+        if (isHer) HouseDaily("ثبت لاگ روز (پریود و علائم)", "۳۰ سکه", mine.n("log").coerceAtMost(1), 1) else null,
         HouseDaily("یه پیام یا واکنش سریع به پارتنر", "۲۰ سکه", mine.n("msg").coerceAtMost(1), 1),
         HouseDaily("چیدن یا جابه‌جا کردن یه وسیله تو خونه", "۲۰ سکه", mine.n("decor").coerceAtMost(1), 1),
     )
