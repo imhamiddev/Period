@@ -178,7 +178,11 @@ class Repo(private val store: SessionStore) {
     @Serializable private class PrivateLogRow(val day: String, val medicines: List<String> = emptyList(), val note: String? = null)
 
     suspend fun body(userId: String = uid): Body? {
-        val hp = json.decodeFromString(ListSerializer(HealthProfileRow.serializer()), authed("GET", "/rest/v1/health_profile?user_id=eq.$userId&select=*")).firstOrNull()
+        val hp = try {
+            json.decodeFromString(ListSerializer(HealthProfileRow.serializer()), authed("GET", "/rest/v1/health_profile?user_id=eq.$userId&select=*")).firstOrNull()
+        } catch (e: ApiException) {
+            if (e.code == -1 || e.code == 401) throw e else null // table not created yet
+        }
         val pp = if (userId == uid) json.decodeFromString(ListSerializer(PrivateProfileRow.serializer()), authed("GET", "/rest/v1/private_profile?user_id=eq.$userId&select=*")).firstOrNull() else null
         if (hp == null && pp == null) return null
         return Body(userId, pp?.birthDate, hp?.heightCm, hp?.weightKg, pp?.gender ?: "female", pp?.phone, hp?.waterGoalMl ?: 2400, hp?.cupMl ?: 200)
@@ -188,8 +192,14 @@ class Repo(private val store: SessionStore) {
         val prefer = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")
         authed("POST", "/rest/v1/private_profile?on_conflict=user_id",
             buildJsonObject { put("user_id", uid); put("birth_date", b.birthDate); put("gender", b.gender); put("phone", b.phone) }.toString(), prefer)
-        authed("POST", "/rest/v1/health_profile?on_conflict=user_id",
-            buildJsonObject { put("user_id", uid); put("height_cm", b.heightCm); put("weight_kg", b.weightKg); put("water_goal_ml", b.waterGoalMl); put("cup_ml", b.cupMl) }.toString(), prefer)
+        try {
+            authed("POST", "/rest/v1/health_profile?on_conflict=user_id",
+                buildJsonObject { put("user_id", uid); put("height_cm", b.heightCm); put("weight_kg", b.weightKg); put("water_goal_ml", b.waterGoalMl); put("cup_ml", b.cupMl) }.toString(), prefer)
+        } catch (e: ApiException) {
+            // The health_profile table comes from migrations_006: when it is missing the rest of the setup must still work
+            // (height / weight stay on the phone until the SQL is run) instead of blocking the whole queue with an error.
+            if (e.code != 404 && !(e.message.orEmpty().contains("health_profile", true) || e.message.orEmpty().contains("migrations", true))) throw e
+        }
     }
 
     suspend fun healthLogs(userId: String = uid): Map<LocalDate, HealthLog> {

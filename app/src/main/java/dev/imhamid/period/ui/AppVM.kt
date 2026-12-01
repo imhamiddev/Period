@@ -12,6 +12,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import dev.imhamid.period.data.Api
+import dev.imhamid.period.data.RateLimiter
+import dev.imhamid.period.data.passwordProblem
 import dev.imhamid.period.data.HouseCatalog
 import dev.imhamid.period.data.HouseState
 import dev.imhamid.period.data.ApiException
@@ -40,7 +42,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 
-enum class Route { Boot, Intro, Auth, Name, Role, Setup, Home }
+enum class Route { Boot, Intro, Auth, Name, Role, Setup, Complete, Home }
 
 class AppVM(private val app: Application) : AndroidViewModel(app) {
     val store = SessionStore(app)
@@ -169,6 +171,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 me.name.isNullOrBlank() -> Route.Name
                 me.role == null -> Route.Role
                 me.role == "her" && !me.onboarded -> Route.Setup
+                me.role == "her" && !completeSkipped && profileGaps().isNotEmpty() -> Route.Complete
                 else -> Route.Home
             }
         }
@@ -318,10 +321,67 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ rate limiting (phone side)
+    private fun waitText(ms: Long): String {
+        val sec = ((ms + 999) / 1000).coerceAtLeast(1)
+        return if (sec < 90) "${Fa.n(sec.toInt())} ثانیه" else "${Fa.n(((sec + 59) / 60).toInt())} دقیقه"
+    }
+
+    /** True when the action may go ahead; otherwise shows "try again in …" and returns false. */
+    private fun allow(key: String, max: Int, windowMs: Long): Boolean {
+        val wait = RateLimiter.tryAcquire(key, max, windowMs)
+        if (wait > 0) { error = "کمی صبر کن؛ ${waitText(wait)} دیگه دوباره امتحان کن"; return false }
+        return true
+    }
+
+    // ------------------------------------------------------------------ incomplete profile
+    /** Skipped for this launch only; the screen comes back next time until everything is filled in. */
+    var completeSkipped by mutableStateOf(false)
+
+    /** What is still missing from her profile: any of "birth", "weight", "height", "last". Fields she already filled in are not asked again. */
+    fun profileGaps(): List<String> {
+        val s = snap ?: return emptyList()
+        if (s.me.role != "her" || !s.me.onboarded || offline) return emptyList()
+        val done = store.completeDone
+        val b = s.body
+        return buildList {
+            if (b?.birthDate.isNullOrBlank() && "birth" !in done) add("birth")
+            if (b?.weightKg == null && "weight" !in done) add("weight")
+            if (b?.heightCm == null && "height" !in done) add("height")
+            if (s.logs.isEmpty() && "last" !in done) add("last")
+        }
+    }
+
+    /** Saves what she entered on the "complete your profile" page. Null = that field was not asked. */
+    fun completeProfile(birth: LocalDate?, weight: Double?, height: Double?, lastStart: LocalDate?) {
+        val s = snap ?: return
+        saveBody { it.copy(birthDate = birth?.toString() ?: it.birthDate, weightKg = weight ?: it.weightKg, heightCm = height ?: it.heightCm) }
+        if (lastStart != null) {
+            val len = s.me.periodLength.coerceIn(1, 14)
+            val today = LocalDate.now()
+            val days = (0 until len).map { lastStart.plusDays(it.toLong()) }.filter { !it.isAfter(today) }
+            snap = (snap ?: s).let { it.with(logs = it.logs + days) }
+            queue(PendingOp("days", days = days.map { it.toString() }))
+            viewModelScope.launch { flushNow() }
+        }
+        store.completeDone = store.completeDone + listOfNotNull(
+            "birth".takeIf { birth != null }, "weight".takeIf { weight != null }, "height".takeIf { height != null }, "last".takeIf { lastStart != null },
+        )
+        completeSkipped = true
+    }
+
     fun signIn(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) { error = "ایمیل و رمز رو وارد کن"; return }
+        val key = "login:" + email.trim().lowercase()
+        if (!allow(key, 6, 60_000)) return
         authRun {
-            repo.signIn(email.trim(), password)
+            try {
+                repo.signIn(email.trim(), password)
+            } catch (e: ApiException) {
+                if (e.code in 400..499 && e.code != 429) RateLimiter.recordFailure(key)
+                throw e
+            }
+            RateLimiter.recordSuccess(key)
             signedIn = true
             load()
             WorkManager.getInstance(app).enqueue(OneTimeWorkRequestBuilder<SyncWorker>().build())
@@ -329,8 +389,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun signUp(name: String, email: String, password: String) {
-        if (email.isBlank() || !email.contains('@')) { error = "ایمیل معتبر وارد کن"; return }
-        if (password.length < 8) { error = "رمز عبور حداقل ۸ کاراکتر باشه"; return }
+        if (name.isBlank()) { error = "اسمت رو بنویس"; return }
+        if (email.isBlank() || !email.contains('@') || !email.substringAfter('@').contains('.')) { error = "ایمیل معتبر وارد کن"; return }
+        passwordProblem(password)?.let { error = it; return }
+        if (!allow("signup", 4, 10 * 60_000)) return
         authRun {
             try {
                 repo.signUp(email.trim(), password)
@@ -338,7 +400,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 if (e.message == dev.imhamid.period.data.ERR_EXISTS) throw ApiException(400, "با این ایمیل قبلاً ثبت‌نام شده؛ وارد شو") else throw e
             }
             signedIn = true
-            load()
+            // the profile row is created by a database trigger: give it a moment instead of failing on the first read
+            var tries = 0
+            while (snap == null && tries < 3) {
+                load()
+                if (snap == null) delay(600)
+                tries++
+            }
             if (name.isNotBlank() && snap?.me?.name.isNullOrBlank()) patch { put("name", name.trim()) }
             WorkManager.getInstance(app).enqueue(OneTimeWorkRequestBuilder<SyncWorker>().build())
         }
@@ -346,6 +414,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun requestReset(email: String) {
         if (email.isBlank() || !email.contains('@')) { error = "ایمیل معتبر وارد کن"; return }
+        if (!allow("reset:" + email.trim().lowercase(), 3, 10 * 60_000)) return
         authRun {
             repo.requestReset(email)
             resetEmail = email.trim()
@@ -355,15 +424,24 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun verifyReset(code: String) {
         if (code.length < 6) { error = "کد ۶ رقمی رو کامل وارد کن"; return }
+        val key = "otp:" + resetEmail.lowercase()
+        if (!allow(key, 8, 10 * 60_000)) return
         authRun {
-            repo.verifyResetCode(resetEmail, code)
+            try {
+                repo.verifyResetCode(resetEmail, code)
+            } catch (e: ApiException) {
+                if (e.code in 400..499 && e.code != 429) RateLimiter.recordFailure(key, freeTries = 3)
+                throw e
+            }
+            RateLimiter.recordSuccess(key)
             authMode = AuthMode.NewPass
         }
     }
 
     fun setNewPassword(password: String, repeat: String) {
-        if (password.length < 8) { error = "رمز عبور حداقل ۸ کاراکتر باشه"; return }
+        passwordProblem(password)?.let { error = it; return }
         if (password != repeat) { error = "دو رمز یکی نیستن"; return }
+        if (!allow("pwchange", 5, 10 * 60_000)) return
         authRun {
             repo.changePassword(password)
             authMode = AuthMode.Updated
@@ -380,8 +458,9 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun changePassword(password: String, repeat: String) {
-        if (password.length < 8) { error = "رمز عبور حداقل ۸ کاراکتر باشه"; return }
+        passwordProblem(password)?.let { error = it; return }
         if (password != repeat) { error = "دو رمز یکی نیستن"; return }
+        if (!allow("pwchange", 5, 10 * 60_000)) return
         authRun {
             repo.changePassword(password)
             pop()
@@ -445,6 +524,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun toggleDay(d: LocalDate) {
         val s = snap ?: return
         if (s.me.role != "her" || d.isAfter(LocalDate.now())) return
+        if (!allow("toggle", 30, 60_000)) return
         val on = d !in s.logs
         val newLogs = if (on) s.logs + d else s.logs - d
         snap = s.with(logs = newLogs)
@@ -541,6 +621,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val s = snap ?: return false
         val d = draft ?: return false
         if (s.me.role != "her") return false
+        if (!allow("savelog", 40, 60_000)) return false
         val day = d.day
         val moods = d.moods.toList()
         val dl = DayLog(s.me.id, day.toString(), Catalog.valenceOf(moods) ?: d.legacyMood, d.energy, listOfNotNull(d.flow) + d.symptoms.toList(), moods)
@@ -586,6 +667,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun sendMessage(body: String, pairId: String? = null) {
         val s = snap ?: return
         if (body.isBlank()) return
+        if (!allow("msg", 12, 60_000)) return
         val isHer = s.me.role == "her"
         val targets = if (isHer) s.pairs.filter { it.status == "active" && (pairId == null || it.id == pairId) } else listOfNotNull(s.activePair)
         if (targets.isEmpty()) { error = "هنوز به هم وصل نیستید"; return }
