@@ -197,6 +197,9 @@ private fun Root(vm: AppVM, locked: Boolean, onUnlock: () -> Unit) {
             ) { Txt(vm.error ?: "", 14.sp, color = androidx.compose.ui.graphics.Color.White) }
         }
 
+        androidx.compose.runtime.LaunchedEffect(vm.snap, vm.house) { vm.gameCheck() }
+        dev.imhamid.period.ui.GameDialogs(vm)
+
         // "day removed" snackbar with undo
         AnimatedVisibility(
             visible = vm.undoDay != null,

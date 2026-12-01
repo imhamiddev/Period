@@ -25,6 +25,7 @@ sealed class Screen {
     data object Privacy : Screen()
     data object Terms : Screen()
     data object Admin : Screen()
+    data object Game : Screen()
     data object AdminUsers : Screen()
     data class AdminUser(val id: String) : Screen()
     data class AdminNotify(val toId: String?, val toName: String?) : Screen()
