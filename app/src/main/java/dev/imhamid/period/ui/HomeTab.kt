@@ -295,12 +295,16 @@ fun HomeTab(vm: AppVM) {
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BigButton(
-                            if (logged) "امروز پریودم" else if (ov?.periodDay != null) "امروز هم خونریزی دارم" else "پریودم امروز شروع شد",
+                            if (logged) "✓ امروز ثبت شد" else if (ov?.periodDay != null) "امروز هم خونریزی دارم" else "پریودم امروز شروع شد",
                             { vm.toggleDay(today) }, Modifier.weight(1.3f).height(50.dp),
                             color = if (logged) C.Green else C.Pink,
                         )
                         BigButton("افزودن لاگ", { vm.openLog(today) }, Modifier.weight(1f).height(50.dp), color = C.Follicular)
                     }
+                    Txt(
+                        if (logged) "اشتباهی زدی؟ دوباره روی دکمه‌ی سبز بزن تا ثبت امروز برداشته بشه." else "با یه لمس، امروز به‌عنوان روز پریود ثبت می‌شه.",
+                        12.sp, color = C.Muted, modifier = Modifier.padding(top = 10.dp), lineHeight = 18.sp,
+                    )
                 }
             }
 

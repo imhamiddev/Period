@@ -41,6 +41,11 @@ class SessionStore(ctx: Context) {
         get() = p.getBoolean("intro", false)
         set(v) = p.edit().putBoolean("intro", v).apply()
 
+    /** Profile fields she has already answered on the "complete your profile" page (so it never asks twice). */
+    var completeDone: Set<String>
+        get() = (p.getString("complete_done", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) = p.edit().putString("complete_done", v.joinToString(",")).apply()
+
     var lockEnabled: Boolean
         get() = p.getBoolean("lock", false)
         set(v) = p.edit().putBoolean("lock", v).apply()
