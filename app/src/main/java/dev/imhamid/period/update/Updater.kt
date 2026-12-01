@@ -2,6 +2,8 @@ package dev.imhamid.period.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -26,6 +28,34 @@ sealed interface UpdateState {
 }
 
 object Updater {
+    /** Only GitHub release hosts may serve an update (https only). */
+    private val TRUSTED_HOSTS = setOf(
+        "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com",
+    )
+
+    internal fun trusted(url: String): Boolean = runCatching {
+        val u = java.net.URI(url)
+        u.scheme == "https" && u.host?.lowercase() in TRUSTED_HOSTS
+    }.getOrDefault(false)
+
+    /** The downloaded APK must be signed by the same key as the installed app (Android would refuse it anyway; we say so early). */
+    private fun sameSigner(ctx: Context, file: File): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return true
+        return try {
+            val pm = ctx.packageManager
+            val flags = PackageManager.GET_SIGNING_CERTIFICATES
+            val mine = pm.getPackageInfo(ctx.packageName, flags).signingInfo ?: return false
+            val theirs = pm.getPackageArchiveInfo(file.absolutePath, flags)?.signingInfo ?: return false
+            fun sigs(si: android.content.pm.SigningInfo): Set<String> =
+                (if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory).map { s ->
+                    MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+                }.toSet()
+            sigs(mine).intersect(sigs(theirs)).isNotEmpty()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun parts(v: String): List<Int> =
         v.trim().removePrefix("v").removePrefix("V").split('.', '-', '+')
             .mapNotNull { it.toIntOrNull() }
@@ -58,6 +88,7 @@ object Updater {
                 val apkAsset = assets.firstOrNull { name(it).endsWith(".apk") } ?: return@withContext UpdateState.None
                 val apk = link(apkAsset) ?: return@withContext UpdateState.None
                 val shaUrl = assets.firstOrNull { name(it) == name(apkAsset) + ".sha256" }?.let { link(it) }
+                if (!trusted(apk) || shaUrl == null || !trusted(shaUrl)) return@withContext UpdateState.None
                 if (!isNewer(tag, BuildConfig.VERSION_NAME)) return@withContext UpdateState.None
                 val notes = o["body"]?.jsonPrimitive?.content.orEmpty()
                 UpdateState.Available(tag.removePrefix("v"), apk, notes, shaUrl)
@@ -70,6 +101,7 @@ object Updater {
     /** Downloads the APK; when the release publishes a `.sha256` file the download is verified against it. */
     suspend fun download(ctx: Context, version: String, url: String, shaUrl: String? = null, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
+            if (!trusted(url) || shaUrl == null || !trusted(shaUrl)) error("آدرس آپدیت معتبر نیست")
             val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val out = File(dir, "luna-$version.apk")
@@ -107,6 +139,10 @@ object Updater {
                     out.delete()
                     error("checksum mismatch")
                 }
+            }
+            if (!sameSigner(ctx, out)) {
+                out.delete()
+                error("امضای نسخه‌ی جدید با اپ نصب‌شده یکی نیست")
             }
             onProgress(1f)
             out

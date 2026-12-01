@@ -20,6 +20,9 @@ Minimal period / PMS tracker for Android. Her logs the cycle; her partner gets g
 - Tokens, the offline copy and the unsent-changes queue are encrypted on the phone (AES-GCM, Android Keystore). With the app lock on, screenshots and the Recents preview are blocked.
 - Pairing codes are rate-limited on the server (8 tries / 10 min) and new accounts get 8-character codes.
 
+## Security
+See [SECURITY.md](SECURITY.md). Run `supabase/migrations_010_hardening.sql` (safe to re-run; the app does not depend on it).
+
 ## Tests
 `gradle :app:testDebugUnitTest`
 
