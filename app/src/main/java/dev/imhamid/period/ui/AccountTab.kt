@@ -129,10 +129,7 @@ fun AccountTab(vm: AppVM) {
             }
             if (vm.pendingChanges > 0) Txt("${Fa.n(vm.pendingChanges)} تغییر روی گوشی منتظر ارسال به سرور", 12.sp, color = C.Muted)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinePill("همگام‌سازی", { vm.refresh() }, Modifier.weight(1f))
-                BigButton("بررسی آپدیت", { vm.checkUpdate() }, Modifier.weight(1f).height(44.dp))
-            }
+            BigButton("بررسی آپدیت", { vm.checkUpdate(manual = true) }, Modifier.fillMaxWidth().height(44.dp))
         }
         Spacer(Modifier.height(12.dp))
     }
