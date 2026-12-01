@@ -62,6 +62,7 @@ import dev.imhamid.period.ui.PeriodTheme
 import dev.imhamid.period.ui.Route
 import dev.imhamid.period.ui.RoleScreen
 import dev.imhamid.period.ui.SetupScreen
+import dev.imhamid.period.ui.CompleteProfileScreen
 import dev.imhamid.period.ui.Txt
 import dev.imhamid.period.ui.pressable
 import dev.imhamid.period.ui.UpdateBanner
@@ -152,6 +153,7 @@ private fun Root(vm: AppVM, locked: Boolean, onUnlock: () -> Unit) {
                         Route.Name -> NameScreen(vm)
                         Route.Role -> RoleScreen(vm)
                         Route.Setup -> SetupScreen(vm)
+                        Route.Complete -> CompleteProfileScreen(vm)
                         Route.Home -> HomeScreen(vm)
                     }
                 }
@@ -202,7 +204,7 @@ private fun Root(vm: AppVM, locked: Boolean, onUnlock: () -> Unit) {
                 Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(20.dp)).background(C.Ink).padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Txt("روز حذف شد", 14.sp, color = androidx.compose.ui.graphics.Color.White)
+                Txt("ثبت پریود این روز برداشته شد", 14.sp, color = androidx.compose.ui.graphics.Color.White)
                 Txt("برگردان", 14.sp, androidx.compose.ui.text.font.FontWeight.Medium, C.Lime, Modifier.pressable { vm.undoRemove() }.padding(horizontal = 14.dp, vertical = 14.dp))
             }
         }

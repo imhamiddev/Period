@@ -117,7 +117,7 @@ object PendingQueue {
             try {
                 exec(op)
             } catch (e: ApiException) {
-                if (e.code == -1 || e.code == 401) return@withLock FlushResult(e, dropped)
+                if (e.code == -1 || e.code == 401 || e.code == 429 || e.message == ERR_RATE) return@withLock FlushResult(e, dropped) // retried later, never dropped
                 dropped = e // rejected for good (e.g. missing column): do not block the rest
             }
             synchronized(mem) {

@@ -18,6 +18,7 @@ Minimal period / PMS tracker for Android. Her logs the cycle; her partner gets g
 
 ## Security notes
 - Tokens, the offline copy and the unsent-changes queue are encrypted on the phone (AES-GCM, Android Keystore). With the app lock on, screenshots and the Recents preview are blocked.
+- Rate limits: the app throttles sign-in / sign-up / reset codes / messages on the phone (with growing lockouts after wrong passwords), and `migrations_011_rate_limits.sql` adds server-side limits on write-heavy tables. Passwords need at least 8 characters.
 - Pairing codes are rate-limited on the server (8 tries / 10 min) and new accounts get 8-character codes.
 
 ## Security
