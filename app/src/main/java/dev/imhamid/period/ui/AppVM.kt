@@ -591,6 +591,53 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         toggleDay(d)
     }
 
+    // ------------------------------------------------------------------ gamification (derived from synced data; see data/Game.kt)
+    var newBadges by mutableStateOf<List<dev.imhamid.period.data.Badge>>(emptyList())
+    var newLevel by mutableStateOf<Int?>(null)
+
+    fun gameState(): dev.imhamid.period.data.GameState? {
+        val s = snap ?: return null
+        if (s.me.role != "her") return null
+        val h = house
+        val prep = pref("prep_done", "").split(',').count { it.isNotBlank() }
+        return dev.imhamid.period.data.Game.compute(
+            dev.imhamid.period.data.GameInput(LocalDate.now(), s.logs, s.days, s.health, s.activePair != null, h?.layout?.size ?: 0, h?.earnedTotal ?: 0, prep),
+        )
+    }
+
+    /** Called whenever her data or the house changes: celebrates a new badge / level once. The first run is silent (no backlog of popups). */
+    fun gameCheck() {
+        val g = gameState() ?: return
+        val unlocked = g.badges.filter { it.unlocked }.map { it.id }.toSet()
+        val seenRaw = pref("badges_seen", "~")
+        if (seenRaw == "~") {
+            setPref("badges_seen", unlocked.joinToString(","))
+            setPref("level_seen", g.level.n.toString())
+            return
+        }
+        val seen = seenRaw.split(',').filter { it.isNotBlank() }.toSet()
+        val fresh = unlocked - seen
+        if (fresh.isNotEmpty()) {
+            setPref("badges_seen", (seen + fresh).joinToString(","))
+            newBadges = g.badges.filter { it.id in fresh }
+        }
+        val lv = pref("level_seen", "1").toIntOrNull() ?: 1
+        if (g.level.n > lv) { setPref("level_seen", g.level.n.toString()); newLevel = g.level.n }
+    }
+
+    fun dismissGame() { if (newBadges.isNotEmpty()) newBadges = emptyList() else newLevel = null }
+
+    /** One item of the "get ready for your period" checklist; finishing all of them counts once per period. */
+    fun togglePrep(key: String, item: String, total: Int) {
+        val k = "prep_$key"
+        val cur = pref(k, "").split(',').filter { it.isNotBlank() }.toMutableSet()
+        if (!cur.add(item)) cur.remove(item)
+        setPref(k, cur.joinToString(","))
+        val done = pref("prep_done", "").split(',').filter { it.isNotBlank() }.toMutableSet()
+        if (cur.size >= total) done.add(key) else done.remove(key)
+        setPref("prep_done", done.joinToString(","))
+    }
+
     // ------------------------------------------------------------------ mood / symptoms
     fun saveDay(day: LocalDate, mood: Int?, energy: Int?, symptoms: List<String>) {
         val s = snap ?: return
