@@ -38,8 +38,12 @@ begin
   if old.read_at is not null and new.read_at is distinct from old.read_at then raise exception 'immutable_field'; end if;
   return new;
 end $$;
-drop trigger if exists messages_guard on public.messages;
-create trigger messages_guard before update on public.messages for each row execute function public.messages_guard();
+do $$ begin
+  if to_regclass('public.messages') is not null then
+    drop trigger if exists messages_guard on public.messages;
+    create trigger messages_guard before update on public.messages for each row execute function public.messages_guard();
+  end if;
+end $$;
 
 -- flood limit + shape on insert
 create or replace function public.messages_limit() returns trigger
@@ -51,8 +55,12 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists messages_limit on public.messages;
-create trigger messages_limit before insert on public.messages for each row execute function public.messages_limit();
+do $$ begin
+  if to_regclass('public.messages') is not null then
+    drop trigger if exists messages_limit on public.messages;
+    create trigger messages_limit before insert on public.messages for each row execute function public.messages_limit();
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- 2) profiles guard: "onboarded" can't be switched back off
 create or replace function public.profiles_guard() returns trigger
@@ -128,18 +136,22 @@ do $$
 declare t text;
 begin
   foreach t in array array['period_logs','daily_logs','notes','health_logs','private_logs'] loop
+    continue when to_regclass('public.' || t) is null;
     execute format('drop trigger if exists row_limits on public.%I', t);
     execute format('create trigger row_limits before insert on public.%I for each row execute function public.row_limits()', t);
   end loop;
 end $$;
 
 do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'daily_logs_arrays') then
+  if to_regclass('public.daily_logs') is not null and not exists (select 1 from pg_constraint where conname = 'daily_logs_arrays') then
     alter table public.daily_logs add constraint daily_logs_arrays check (
-      coalesce(array_length(symptoms, 1), 0) <= 40 and coalesce(array_length(moods, 1), 0) <= 40
-      and octet_length(array_to_string(symptoms, ',')) <= 1000 and octet_length(array_to_string(moods, ',')) <= 1000) not valid;
+      coalesce(array_length(symptoms, 1), 0) <= 40 and octet_length(array_to_string(symptoms, ',')) <= 1000) not valid;
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'daily_logs' and column_name = 'moods') then
+      alter table public.daily_logs add constraint daily_logs_moods check (
+        coalesce(array_length(moods, 1), 0) <= 40 and octet_length(array_to_string(moods, ',')) <= 1000) not valid;
+    end if;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'private_logs_arrays') then
+  if to_regclass('public.private_logs') is not null and not exists (select 1 from pg_constraint where conname = 'private_logs_arrays') then
     alter table public.private_logs add constraint private_logs_arrays check (
       coalesce(array_length(medicines, 1), 0) <= 40 and octet_length(array_to_string(medicines, ',')) <= 2000) not valid;
   end if;
@@ -149,6 +161,14 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------- 5) coins only for real actions
+do $mig$
+begin
+  if to_regclass('public.home_state') is null
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'daily_logs' and column_name = 'moods') then
+    raise notice 'skipping home_reward hardening: run migrations_006..008 first, then run this file again';
+    return;
+  end if;
+  execute $fn$
 create or replace function public.home_reward(p_kind text, p_day date default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -215,6 +235,8 @@ begin
   where pair_id = pid;
   return public.home_json(pid, d) || jsonb_build_object('gain', gain);
 end $$;
-
-revoke all on function public.home_reward(text, date) from public, anon;
-grant execute on function public.home_reward(text, date) to authenticated;
+  $fn$;
+  revoke all on function public.home_reward(text, date) from public, anon;
+  grant execute on function public.home_reward(text, date) to authenticated;
+end
+$mig$;
