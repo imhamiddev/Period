@@ -1,6 +1,7 @@
 package dev.imhamid.period.ui
 
 import android.app.Application
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.compose.runtime.getValue
@@ -12,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import dev.imhamid.period.data.Api
+import dev.imhamid.period.data.AppStatus
+import dev.imhamid.period.notify.Notifier
 import dev.imhamid.period.data.RateLimiter
 import dev.imhamid.period.data.passwordProblem
 import dev.imhamid.period.data.HouseCatalog
@@ -42,11 +45,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 
-enum class Route { Boot, Intro, Auth, Name, Role, Setup, Complete, Home }
+enum class Route { Boot, Intro, Auth, Name, Role, Setup, Complete, Off, Blocked, Home }
 
 class AppVM(private val app: Application) : AndroidViewModel(app) {
     val store = SessionStore(app)
     private val repo = Repo(store)
+    /** App on/off, "this account is blocked" and "this is the owner", as the server last said. */
+    var status by mutableStateOf(AppStatus())
+    val admin = AdminController(repo, viewModelScope) { error = it }
+    private var lastEmail: String? = null
+    private val recentReports = HashMap<String, Long>()
 
     var booting by mutableStateOf(true)
     var signedIn by mutableStateOf(store.signedIn)
@@ -166,6 +174,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             if (booting) return Route.Boot
             if (!signedIn) return if (!introSeen) Route.Intro else Route.Auth
             val s = snap ?: return Route.Boot
+            if (status.blocked) return Route.Blocked
+            if (!status.enabled && !status.admin) return Route.Off
             val me = s.me
             return when {
                 me.name.isNullOrBlank() -> Route.Name
@@ -182,6 +192,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         // open instantly from the saved copy, then refresh in the background
         if (signedIn) Offline.load(store)?.let { snap = it; booting = false }
         WeekCfg.start = pref("wk", "6").toIntOrNull() ?: 6
+        store.pendingCrash?.let { report("crash", it); store.pendingCrash = null }
         watchNetwork()
         viewModelScope.launch {
             if (signedIn) {
@@ -194,7 +205,38 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun fail(e: Exception) {
+    // ------------------------------------------------------------------ server status, error log, owner panel
+
+    suspend fun refreshStatus() {
+        try {
+            status = repo.appStatus()
+            if (signedIn) Notifier.pullAdmin(app, store, repo)
+        } catch (e: Exception) { /* keep what we knew; offline is fine */ }
+    }
+
+    fun checkStatus() { if (signedIn) viewModelScope.launch { refreshStatus() } }
+
+    /** Sends an error to the owner's log (who, when, where, what). Offline and repeated errors are skipped. */
+    fun report(place: String, msg: String?, email: String? = null) {
+        val m = msg?.trim()?.take(1500)?.takeIf { it.isNotEmpty() } ?: return
+        val now = System.currentTimeMillis()
+        val k = place + m.take(80)
+        if (now - (recentReports[k] ?: 0L) < 60_000) return
+        recentReports[k] = now
+        if (RateLimiter.tryAcquire("report", 10, 60_000) > 0) return
+        viewModelScope.launch {
+            runCatching {
+                repo.logError(
+                    place, m, dev.imhamid.period.BuildConfig.VERSION_NAME,
+                    "${Build.MANUFACTURER} ${Build.MODEL} / Android ${Build.VERSION.RELEASE}",
+                    email ?: store.email ?: lastEmail,
+                )
+            }
+        }
+    }
+
+    private fun fail(e: Exception, place: String = "app") {
+        if (!(e is ApiException && (e.code == -1 || e.code == 429))) report(place, "${e.message}")
         if (e is ApiException) {
             if (e.code == 401 && !store.signedIn) logoutLocal() else error = e.message
         } else error = e.message ?: "خطای ناشناخته"
@@ -212,7 +254,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.flush()
             pendingChanges = repo.pendingCount()
-            r.dropped?.let { fail(it) }
+            r.dropped?.let { fail(it, "sync") }
             if (r.blocked != null) {
                 offline = r.blocked.code == -1
                 if (snap == null) snap = Offline.load(store)
@@ -222,8 +264,9 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             snap = s
             offline = false
             Offline.save(store, s)
+            refreshStatus()
         } catch (e: Exception) {
-            if (e is ApiException && e.code == -1) offline = true else fail(e)
+            if (e is ApiException && e.code == -1) offline = true else fail(e, "load")
             if (snap == null) snap = Offline.load(store)
         }
     }
@@ -240,7 +283,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             val r = repo.flush()
             pendingChanges = repo.pendingCount()
             if (r.blocked == null) offline = false else if (r.blocked.code == -1) offline = true
-            if (r.dropped != null) { fail(r.dropped); load() }
+            if (r.dropped != null) { fail(r.dropped, "sync"); load() }
         } catch (e: Exception) {
             fail(e)
         }
@@ -314,10 +357,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun toast(msg: String) { error = msg }
 
-    private fun authRun(block: suspend () -> Unit) {
+    private fun authRun(place: String = "auth", block: suspend () -> Unit) {
         viewModelScope.launch {
             busy = true
-            try { block() } catch (e: Exception) { fail(e) } finally { busy = false }
+            try { block() } catch (e: Exception) { fail(e, place) } finally { busy = false }
         }
     }
 
@@ -372,9 +415,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun signIn(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) { error = "ایمیل و رمز رو وارد کن"; return }
+        lastEmail = email.trim()
         val key = "login:" + email.trim().lowercase()
         if (!allow(key, 6, 60_000)) return
-        authRun {
+        authRun("signin") {
             try {
                 repo.signIn(email.trim(), password)
             } catch (e: ApiException) {
@@ -392,8 +436,9 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (name.isBlank()) { error = "اسمت رو بنویس"; return }
         if (email.isBlank() || !email.contains('@') || !email.substringAfter('@').contains('.')) { error = "ایمیل معتبر وارد کن"; return }
         passwordProblem(password)?.let { error = it; return }
+        lastEmail = email.trim()
         if (!allow("signup", 4, 10 * 60_000)) return
-        authRun {
+        authRun("signup") {
             try {
                 repo.signUp(email.trim(), password)
             } catch (e: ApiException) {
@@ -415,7 +460,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun requestReset(email: String) {
         if (email.isBlank() || !email.contains('@')) { error = "ایمیل معتبر وارد کن"; return }
         if (!allow("reset:" + email.trim().lowercase(), 3, 10 * 60_000)) return
-        authRun {
+        authRun("reset") {
             repo.requestReset(email)
             resetEmail = email.trim()
             authMode = AuthMode.Otp
@@ -426,7 +471,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (code.length < 6) { error = "کد ۶ رقمی رو کامل وارد کن"; return }
         val key = "otp:" + resetEmail.lowercase()
         if (!allow(key, 8, 10 * 60_000)) return
-        authRun {
+        authRun("otp") {
             try {
                 repo.verifyResetCode(resetEmail, code)
             } catch (e: ApiException) {
@@ -442,7 +487,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         passwordProblem(password)?.let { error = it; return }
         if (password != repeat) { error = "دو رمز یکی نیستن"; return }
         if (!allow("pwchange", 5, 10 * 60_000)) return
-        authRun {
+        authRun("password") {
             repo.changePassword(password)
             authMode = AuthMode.Updated
         }
@@ -451,7 +496,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     /** After the reset flow: the account is already signed in, so just open the app. */
     fun finishReset() {
         authMode = AuthMode.SignIn
-        authRun {
+        authRun("auth") {
             signedIn = store.signedIn
             load()
         }
@@ -461,7 +506,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         passwordProblem(password)?.let { error = it; return }
         if (password != repeat) { error = "دو رمز یکی نیستن"; return }
         if (!allow("pwchange", 5, 10 * 60_000)) return
-        authRun {
+        authRun("password") {
             repo.changePassword(password)
             pop()
             toast("رمز عبور عوض شد")

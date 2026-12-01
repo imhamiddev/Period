@@ -46,6 +46,16 @@ class SessionStore(ctx: Context) {
         get() = (p.getString("complete_done", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
         set(v) = p.edit().putString("complete_done", v.joinToString(",")).apply()
 
+    /** Stack trace of the last crash, sent to the owner's error log on the next start. */
+    var pendingCrash: String?
+        get() = p.getString("crash", null)
+        set(v) = p.edit().apply { if (v == null) remove("crash") else putString("crash", v) }.apply()
+
+    /** Owner notifications newer than this have not been shown yet (null = first run: start from now). */
+    var adminSince: String?
+        get() = p.getString("admin_since", null)
+        set(v) = p.edit().apply { if (v == null) remove("admin_since") else putString("admin_since", v) }.apply()
+
     var lockEnabled: Boolean
         get() = p.getBoolean("lock", false)
         set(v) = p.edit().putBoolean("lock", v).apply()

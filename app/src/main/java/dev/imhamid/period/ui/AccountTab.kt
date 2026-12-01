@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.CreditCard
@@ -112,6 +113,7 @@ fun AccountTab(vm: AppVM) {
                 RowDivider()
                 SettingRow("راهنما و پشتیبانی", { vm.push(Screen.Help) }, icon = Icons.Rounded.Description)
                 RowDivider()
+                if (vm.status.admin) { SettingRow("پنل مدیریت", { vm.push(Screen.Admin) }, icon = Icons.Rounded.AdminPanelSettings); RowDivider() }
                 SettingRow("خروج از حساب", { confirmLogout = true }, icon = Icons.AutoMirrored.Rounded.Logout, danger = true, chevron = false)
             }
         }
