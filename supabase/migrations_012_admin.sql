@@ -1,6 +1,9 @@
 -- 012: admin panel (owner only), app on/off switch, account blocking, broadcast notifications, error log.
 -- Safe to re-run. Run it in Supabase -> SQL Editor after migrations 006-011, and AFTER the owner account has been
--- registered in the app (the owner is found by e-mail below; re-run this file if you registered later).
+-- registered in the app.
+--
+-- !! BEFORE RUNNING: replace OWNER_EMAIL_HERE below with the owner's e-mail (keep the quotes).
+-- !! Do not commit your real e-mail to this public repo. If you leave the placeholder nobody becomes admin (safe).
 --
 -- Security model: every admin function checks public.is_admin() on the SERVER. The app only hides the buttons;
 -- nobody else can call them successfully, whatever they send.
@@ -9,7 +12,7 @@
 create table if not exists public.app_admins (user_id uuid primary key references auth.users on delete cascade);
 alter table public.app_admins enable row level security;          -- no policies: nobody reads/writes it directly
 insert into public.app_admins (user_id)
-  select id from auth.users where lower(email) = 'hamid.ab.dev@gmail.com'
+  select id from auth.users where lower(email) = lower('OWNER_EMAIL_HERE')
   on conflict do nothing;
 
 create or replace function public.is_admin() returns boolean
