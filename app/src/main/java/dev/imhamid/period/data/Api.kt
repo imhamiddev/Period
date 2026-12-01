@@ -21,6 +21,7 @@ object Api {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .followSslRedirects(false)
         .build()
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = true }

@@ -19,4 +19,14 @@ class UpdaterTest {
         assertFalse(Updater.isNewer("0.9.9", "1.0.0"))
         assertFalse(Updater.isNewer("0.0.0-dev", "1.0.0"))
     }
+
+    @Test
+    fun `only https github hosts may serve an update`() {
+        assertTrue(Updater.trusted("https://github.com/imhamiddev/Period/releases/download/v1/luna-1.apk"))
+        assertTrue(Updater.trusted("https://objects.githubusercontent.com/x/y"))
+        assertFalse(Updater.trusted("http://github.com/a/b"))
+        assertFalse(Updater.trusted("https://github.com.evil.example/a"))
+        assertFalse(Updater.trusted("https://evil.example/github.com"))
+        assertFalse(Updater.trusted("not a url"))
+    }
 }
