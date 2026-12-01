@@ -166,6 +166,7 @@ private fun ScreenHost(vm: AppVM, sc: Screen) {
         Screen.Privacy -> TextPageScreen(vm, "سیاست حریم خصوصی", Content.privacy)
         Screen.Terms -> TextPageScreen(vm, "شرایط استفاده", Content.terms)
         Screen.Admin -> AdminHomeScreen(vm)
+        Screen.Game -> GameScreen(vm)
         Screen.AdminUsers -> AdminUsersScreen(vm)
         is Screen.AdminUser -> AdminUserScreen(vm, sc.id)
         is Screen.AdminNotify -> AdminNotifyScreen(vm, sc.toId, sc.toName)

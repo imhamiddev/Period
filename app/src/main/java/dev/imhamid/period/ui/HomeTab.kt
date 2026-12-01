@@ -131,6 +131,9 @@ fun HomeTab(vm: AppVM) {
                 Panel { LateCard(vm, ov.lateDays, isHer, name, today) }
             }
 
+            // ---- get ready (3 days before the period)
+            if (isHer) PrepCard(vm, ov)
+
             // ---- unread messages
             if (unread.isNotEmpty()) {
                 Panel(Modifier.pressable { vm.push(Screen.Partner) }) {
@@ -307,6 +310,10 @@ fun HomeTab(vm: AppVM) {
                     )
                 }
             }
+
+            // ---- tomorrow + game
+            PredictCard(vm, engine, ov, isHer, today, name)
+            if (isHer) vm.gameState()?.let { GameCard(vm, it, today) }
 
             // ---- upcoming
             if (ov != null && ov.hasData) UpcomingPanel(ov)
