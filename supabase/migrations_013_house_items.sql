@@ -1,0 +1,45 @@
+-- 013: new shop items for "خونه‌مون" (v2.16.0): more colors of sofas / beds / cats / rugs, new wall paints and floors.
+-- Only adds price rows for the new catalog items; safe to run more than once. Run it in Supabase -> SQL Editor
+-- (the same rows are also part of migrations_007_house.sql, so a fresh setup does not need this file).
+insert into public.home_catalog (id, price, kind) values
+  ('sofa_yellow', 120, 'floor'),
+  ('sofa_lilac', 120, 'floor'),
+  ('sofa_coral', 130, 'floor'),
+  ('armchair_pink', 70, 'floor'),
+  ('armchair_mint', 70, 'floor'),
+  ('armchair_sky', 70, 'floor'),
+  ('beanbag_pink', 45, 'floor'),
+  ('beanbag_mint', 45, 'floor'),
+  ('beanbag_sky', 45, 'floor'),
+  ('cat_gray', 220, 'floor'),
+  ('cat_white', 240, 'floor'),
+  ('cat_black', 240, 'floor'),
+  ('bed_mint', 160, 'floor'),
+  ('bed_lilac', 160, 'floor'),
+  ('bed_yellow', 160, 'floor'),
+  ('chair_blue', 35, 'floor'),
+  ('chair_mint', 35, 'floor'),
+  ('teddy_white', 55, 'floor'),
+  ('teddy_pink', 60, 'floor'),
+  ('gift_blue', 30, 'floor'),
+  ('gift_lilac', 30, 'floor'),
+  ('rug_round_lilac', 50, 'rug'),
+  ('rug_round_mint', 50, 'rug'),
+  ('rug_rect_pink', 60, 'rug'),
+  ('rug_rect_yellow', 60, 'rug'),
+  ('window_sky', 70, 'wall'),
+  ('window_mint', 70, 'wall'),
+  ('wall_peach', 40, 'paint'),
+  ('wall_butter', 40, 'paint'),
+  ('wall_gray', 40, 'paint'),
+  ('wall_stripe_blue', 60, 'paint'),
+  ('wall_stripe_mint', 60, 'paint'),
+  ('floor_whitewood', 50, 'tile'),
+  ('floor_checker_blue', 60, 'tile'),
+  ('floor_checker_mint', 60, 'tile'),
+  ('floor_carpet_blue', 70, 'tile'),
+  ('floor_carpet_mint', 70, 'tile'),
+  ('floor_marble', 90, 'tile')
+on conflict (id) do update set price = excluded.price, kind = excluded.kind;
+
+notify pgrst, 'reload schema';
