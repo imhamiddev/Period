@@ -322,6 +322,60 @@ class Repo(private val store: SessionStore) {
         put("p_uid", uid); put("p_item", item); put("p_x", x); put("p_z", z); put("p_r", r)
     }
 
+
+    // ------------------------------------------------------------------ app status, error log, owner notifications
+    private fun rpc(vararg kv: Pair<String, Any?>): String = buildJsonObject {
+        kv.forEach { (k, v) ->
+            when (v) {
+                null -> put(k, kotlinx.serialization.json.JsonNull)
+                is String -> put(k, v)
+                is Boolean -> put(k, v)
+                is Int -> put(k, v)
+                else -> put(k, v.toString())
+            }
+        }
+    }.toString()
+
+    private suspend fun call(fn: String, body: String): String =
+        if (store.signedIn) authed("POST", "/rest/v1/rpc/$fn", body) else Api.raw("POST", "/rest/v1/rpc/$fn", body)
+
+    suspend fun appStatus(): AppStatus = json.decodeFromString(AppStatus.serializer(), call("app_status", "{}"))
+
+    suspend fun logError(place: String, message: String, version: String?, device: String?, email: String?) {
+        call("log_error", rpc("p_place" to place, "p_message" to message, "p_version" to version, "p_device" to device, "p_email" to email))
+    }
+
+    /** Notifications the owner sent to everyone or to this account, newer than [sinceIso]. */
+    suspend fun adminInbox(sinceIso: String): List<InboxNotif> {
+        val s = authed("GET", "/rest/v1/admin_notifs?select=id,title,body,created_at&created_at=gt.$sinceIso&order=id.asc&limit=20")
+        return json.decodeFromString(ListSerializer(InboxNotif.serializer()), s)
+    }
+
+    // ------------------------------------------------------------------ owner panel (every function re-checks is_admin() on the server)
+    suspend fun adminStats(): AdminStats = json.decodeFromString(AdminStats.serializer(), call("admin_stats", "{}"))
+
+    suspend fun adminUsers(search: String?, limit: Int, offset: Int): List<AdminUserRow> = json.decodeFromString(
+        ListSerializer(AdminUserRow.serializer()), call("admin_users", rpc("p_search" to search, "p_limit" to limit, "p_offset" to offset)),
+    )
+
+    suspend fun adminUser(id: String): AdminUserFull = json.decodeFromString(AdminUserFull.serializer(), call("admin_user", rpc("p_id" to id)))
+
+    suspend fun adminSetEnabled(enabled: Boolean, message: String?) { call("admin_set_enabled", rpc("p_enabled" to enabled, "p_message" to message)) }
+
+    suspend fun adminBlock(id: String, blocked: Boolean, reason: String?) { call("admin_block", rpc("p_id" to id, "p_blocked" to blocked, "p_reason" to reason)) }
+
+    suspend fun adminCoins(id: String, delta: Int): Int = call("admin_coins", rpc("p_id" to id, "p_delta" to delta)).trim().toIntOrNull() ?: 0
+
+    suspend fun adminSendNotif(to: String?, title: String, body: String) { call("admin_send_notif", rpc("p_to" to to, "p_title" to title, "p_body" to body)) }
+
+    suspend fun adminRecentNotifs(): List<SentNotif> = json.decodeFromString(ListSerializer(SentNotif.serializer()), call("admin_recent_notifs", "{}"))
+
+    suspend fun adminErrors(limit: Int, offset: Int): List<ErrorLog> = json.decodeFromString(
+        ListSerializer(ErrorLog.serializer()), call("admin_errors", rpc("p_limit" to limit, "p_offset" to offset)),
+    )
+
+    suspend fun adminClearErrors(olderThanDays: Int): Int = call("admin_clear_errors", rpc("p_older_than_days" to olderThanDays)).trim().toIntOrNull() ?: 0
+
     // ---- offline queue
     fun enqueue(op: PendingOp) = PendingQueue.add(store, op)
     fun pendingCount(): Int = PendingQueue.read(store).size
