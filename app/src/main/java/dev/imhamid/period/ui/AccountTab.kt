@@ -112,7 +112,7 @@ fun AccountTab(vm: AppVM) {
                 RowDivider()
                 SettingRow("راهنما و پشتیبانی", { vm.push(Screen.Help) }, icon = Icons.Rounded.Description)
                 RowDivider()
-                if (vm.status.admin) { SettingRow("پنل مدیریت", { vm.push(Screen.Admin) }, icon = androidx.compose.material.icons.Icons.Rounded.AdminPanelSettings); RowDivider() }
+                if (vm.status.admin) { SettingRow("پنل مدیریت", { vm.push(Screen.Admin) }, icon = androidx.compose.material.icons.Icons.Rounded.People); RowDivider() }
                 SettingRow("خروج از حساب", { confirmLogout = true }, icon = Icons.AutoMirrored.Rounded.Logout, danger = true, chevron = false)
             }
         }
