@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.imhamid.period.engine.CycleEngine
 import dev.imhamid.period.engine.Phase
-import dev.imhamid.period.engine.toEngine
+import dev.imhamid.period.engine.smartEngine
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -65,7 +65,7 @@ fun CalendarTab(vm: AppVM) {
     val s = vm.snap ?: return
     val isHer = s.me.role == "her"
     val today = rememberToday()
-    val engine = remember(s.owner, s.logs, today) { s.owner?.toEngine(today, s.logs) }
+    val engine = remember(s, today) { s.smartEngine(today) }
     var monthStart by remember { mutableStateOf(Fa.jalaliMonth(today).first) }
     var selected by remember { mutableStateOf(today) }
     var menu by remember { mutableStateOf(false) }

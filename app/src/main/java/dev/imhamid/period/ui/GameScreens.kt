@@ -273,7 +273,7 @@ private fun forecast(p: Phase?): Forecast = when (p) {
 }
 
 @Composable
-fun PredictCard(vm: AppVM, engine: CycleEngine?, ov: Overview?, isHer: Boolean, today: LocalDate, name: String) {
+fun PredictCard(vm: AppVM, engine: CycleEngine?, ov: Overview?, brain: dev.imhamid.period.engine.Brain?, isHer: Boolean, today: LocalDate, name: String) {
     if (engine == null || ov == null || !ov.hasData) return
     val s = vm.snap ?: return
     val tomorrow = today.plusDays(1)
@@ -289,6 +289,8 @@ fun PredictCard(vm: AppVM, engine: CycleEngine?, ov: Overview?, isHer: Boolean, 
             ?.takeIf { it.value >= 3 }
     }
     val moodLabel = usual?.let { u -> Catalog.moods.firstOrNull { it.id == u.key }?.label }
+    // personal pattern: what she usually logs this many days before her period (needs 3+ comparable cycles)
+    val pats = remember(brain, tomorrow) { if (isHer) brain?.patternsOn(tomorrow).orEmpty() else emptyList() }
     Panel(padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("🔮", 22.sp)
@@ -300,7 +302,11 @@ fun PredictCard(vm: AppVM, engine: CycleEngine?, ov: Overview?, isHer: Boolean, 
         }
         Txt(f.feel, 14.sp, modifier = Modifier.padding(top = 10.dp), lineHeight = 21.sp)
         if (pn != pt) Txt("فاز از ${Fa.phaseName(pn)} به ${Fa.phaseName(pt)} عوض می‌شه.", 12.sp, FontWeight.Medium, C.Muted, Modifier.padding(top = 6.dp))
-        if (moodLabel != null) Txt("توی این فاز معمولاً «$moodLabel» ثبت می‌کنی (${Fa.n(usual!!.value)} بار).", 12.sp, FontWeight.Medium, C.Pink, Modifier.padding(top = 6.dp), lineHeight = 18.sp)
+        pats.forEach { pt0 ->
+            val label = if (pt0.kind == "symptom") Catalog.symptoms.firstOrNull { it.id == pt0.id }?.label else Catalog.moods.firstOrNull { it.id == pt0.id }?.label
+            if (label != null) Txt("معمولاً این موقع «$label» داری (${Fa.n(pt0.pct)}٪ از ${Fa.n(pt0.cycles)} چرخه).", 12.sp, FontWeight.Medium, C.Pink, Modifier.padding(top = 6.dp), lineHeight = 18.sp)
+        }
+        if (pats.isEmpty() && moodLabel != null) Txt("توی این فاز معمولاً «$moodLabel» ثبت می‌کنی (${Fa.n(usual!!.value)} بار).", 12.sp, FontWeight.Medium, C.Pink, Modifier.padding(top = 6.dp), lineHeight = 18.sp)
         Txt("💡 ${if (isHer) f.tipHer else f.tipHim}", 13.sp, color = C.Muted, modifier = Modifier.padding(top = 8.dp), lineHeight = 19.sp)
         Txt("این یه پیش‌بینیه از روی چرخه‌ی ثبت‌شده (±${Fa.n(ov.variability)} روز)؛ ممکنه با حس واقعی فرق کنه.", 11.sp, color = C.Muted.copy(alpha = 0.8f), modifier = Modifier.padding(top = 8.dp), lineHeight = 16.sp)
     }

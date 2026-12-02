@@ -52,7 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.imhamid.period.engine.Overview
 import dev.imhamid.period.engine.Phase
-import dev.imhamid.period.engine.toEngine
+import dev.imhamid.period.engine.brain
+import dev.imhamid.period.engine.smartEngine
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -74,7 +75,8 @@ fun HomeTab(vm: AppVM) {
     val isHer = s.me.role == "her"
     val today = rememberToday()
     val owner = s.owner
-    val engine = remember(owner, s.logs, today) { owner?.toEngine(today, s.logs) }
+    val brain = remember(s, today) { s.brain(today) }
+    val engine = brain?.engine
     val ov = remember(engine) { engine?.overview() }
     val name = owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
     val unread = s.inbox.filter { it.toId == s.me.id && it.readAt == null }
@@ -312,7 +314,8 @@ fun HomeTab(vm: AppVM) {
             }
 
             // ---- tomorrow + game
-            PredictCard(vm, engine, ov, isHer, today, name)
+            SmartCard(brain)
+            PredictCard(vm, engine, ov, brain, isHer, today, name)
             if (isHer) vm.gameState()?.let { GameCard(vm, it, today) }
 
             // ---- upcoming
@@ -384,7 +387,7 @@ private fun EventRow(color: Color, title: String, whenText: String, date: String
 fun PhaseScreen(vm: AppVM, start: Int) {
     val s = vm.snap
     val today = rememberToday()
-    val current = remember(s) { s?.owner?.toEngine(today, s.logs)?.overview()?.phase?.let { Content.phaseIndex(it) } }
+    val current = remember(s) { s?.smartEngine(today)?.overview()?.phase?.let { Content.phaseIndex(it) } }
     val pager = rememberPagerState(initialPage = start.coerceIn(0, 3)) { 4 }
     Page {
         TopBar("", onBack = { vm.pop() }, close = true)
