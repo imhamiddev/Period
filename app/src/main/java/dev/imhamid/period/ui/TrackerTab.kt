@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.lerp
-import dev.imhamid.period.engine.toEngine
+import dev.imhamid.period.engine.smartEngine
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
@@ -115,7 +115,7 @@ private fun OverviewTab(vm: AppVM, s: Snapshot) {
     val isHer = s.me.role == "her"
     val today = rememberToday()
     val owner = s.owner
-    val engine = remember(owner, s.logs, today) { owner?.toEngine(today, s.logs) }
+    val engine = remember(s, today) { s.smartEngine(today) }
     val ov = remember(engine) { engine?.overview() }
     val cs = remember(s.logs, s.owner) { cycleStats(s) }
     val name = owner?.name?.takeIf { it.isNotBlank() } ?: "پارتنرت"
