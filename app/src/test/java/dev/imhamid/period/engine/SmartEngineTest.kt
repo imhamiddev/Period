@@ -85,7 +85,7 @@ class SmartEngineTest {
         val hinted = CycleEngine(d(1, 20), log, ovulationHint = d(1, 17))
         assertEquals(d(1, 29), plain.nextPeriod)
         assertEquals(d(1, 31), hinted.nextPeriod)
-        assertEquals(d(1, 17), hinted.overview().ovulation)
+        assertEquals(d(1, 17), hinted.segmentFor(d(1, 20))!!.ovulation)
     }
 
     // ---------------------------------------------------------------- personal PMS and patterns
