@@ -15,7 +15,7 @@ import dev.imhamid.period.MainActivity
 import dev.imhamid.period.R
 import dev.imhamid.period.data.SessionStore
 import dev.imhamid.period.data.Snapshot
-import dev.imhamid.period.engine.toEngine
+import dev.imhamid.period.engine.smartEngine
 import dev.imhamid.period.engine.EventType
 import dev.imhamid.period.ui.Fa
 import java.time.LocalDate
@@ -176,7 +176,7 @@ object Notifier {
 
         // Cycle events show up from the user's chosen hour.
         if (LocalTime.now().hour < me.notifyHour) return
-        val engine = owner.toEngine(today, snap.logs)
+        val engine = snap.smartEngine(today) ?: return
         engine.dueEvents().forEach { ev ->
             val allowed = when (ev) {
                 EventType.PMS_TOMORROW, EventType.PMS_STARTS -> me.notifyPms

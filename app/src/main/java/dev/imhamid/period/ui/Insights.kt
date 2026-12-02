@@ -2,7 +2,8 @@ package dev.imhamid.period.ui
 
 import dev.imhamid.period.data.Snapshot
 import dev.imhamid.period.engine.CycleEngine
-import dev.imhamid.period.engine.toEngine
+import dev.imhamid.period.engine.brain
+import dev.imhamid.period.engine.smartEngine
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -21,52 +22,24 @@ object Insights {
     fun cycleGaps(logs: Collection<LocalDate>): List<Int> =
         CycleEngine.derivePeriods(logs).sortedBy { it.start }.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.start, b.start).toInt() }.filter { it in 10..90 }
 
-    fun flags(s: Snapshot, today: LocalDate): List<Insight> {
-        val periods = CycleEngine.derivePeriods(s.logs).sortedBy { it.start }
-        if (periods.isEmpty()) return emptyList()
-        val out = mutableListOf<Insight>()
-        val gaps = cycleGaps(s.logs)
-        val lastStart = periods.last().start
-
-        gaps.lastOrNull()?.let { g ->
-            if (g < 21) out += Insight("short-$lastStart", "چرخه‌ی کوتاه", "آخرین چرخه‌ات ${Fa.n(g)} روز بود که کوتاه‌تر از ۲۱ روزه.$ADVICE")
-            if (g > 35) out += Insight("long-$lastStart", "چرخه‌ی طولانی", "آخرین چرخه‌ات ${Fa.n(g)} روز بود که بلندتر از ۳۵ روزه.$ADVICE")
-        }
-        val recent = gaps.takeLast(6)
-        if (recent.size >= 3 && recent.max() - recent.min() > 9) {
-            out += Insight("irregular-$lastStart", "چرخه‌ی نامنظم", "طول چرخه‌هات در چند ماه اخیر بین ${Fa.n(recent.min())} تا ${Fa.n(recent.max())} روز تغییر کرده.$ADVICE")
-        }
-        periods.takeLast(3).firstOrNull { it.length > 7 }?.let {
-            out += Insight("longperiod-${it.start}", "پریود طولانی", "یکی از پریودهای اخیرت ${Fa.n(it.length)} روز طول کشیده که بیشتر از ۷ روزه.$ADVICE")
-        }
-        val late = s.owner?.toEngine(today, s.logs)?.overview()?.lateDays ?: 0
-        if (late >= 7) out += Insight("late-$lastStart", "تأخیر پریود", "پریودت ${Fa.n(late)} روز دیر کرده. اگه امکان بارداری هست آزمایش بده.$ADVICE")
-        return out
-    }
+    /** Soft hints from the engine (irregular / short / long cycles, sudden change, long period, late, long gap). Skipped with hormonal contraception. */
+    fun flags(s: Snapshot, today: LocalDate): List<Insight> =
+        s.brain(today)?.alerts?.map { Insight(it.id, it.title, it.text) } ?: emptyList()
 
     /**
      * "Three over six" rule: three days in a row at least 0.2 °C above the highest of the six readings before them.
      * Returns the estimated ovulation day (the day before the rise) found in the last [windowDays] days.
      */
     fun bbtOvulation(s: Snapshot, today: LocalDate, windowDays: Int = 45): LocalDate? {
-        val temps = s.health.entries
-            .filter { it.value.temperatureC != null && !it.key.isBefore(today.minusDays(windowDays.toLong())) && !it.key.isAfter(today) }
-            .sortedBy { it.key }
-            .map { it.key to it.value.temperatureC!! }
-        if (temps.size < 9) return null
-        var found: LocalDate? = null
-        for (i in 6..temps.size - 3) {
-            val base = temps.subList(i - 6, i).maxOf { it.second }
-            val ok = (0..2).all { temps[i + it].second >= base + 0.2 }
-            val span = ChronoUnit.DAYS.between(temps[i - 6].first, temps[i + 2].first)
-            if (ok && span <= 14) found = temps[i].first.minusDays(1)
-        }
-        return found
+        val temps = s.health.mapNotNull { (d, h) -> h.temperatureC?.let { d to it } }.toMap()
+        val starts = CycleEngine.derivePeriods(s.logs).sortedBy { it.start }.map { it.start }
+        val from = today.minusDays(windowDays.toLong())
+        return dev.imhamid.period.engine.Learner.ovulations(starts, temps, today).map { it.ovulation }.lastOrNull { !it.isBefore(from) }
     }
 
     /** Which phase each symptom / mood usually appears in (last [days] days). */
     fun patterns(s: Snapshot, today: LocalDate, days: Int = 180, limit: Int = 5): List<PatternRow> {
-        val engine = s.owner?.toEngine(today, s.logs) ?: return emptyList()
+        val engine = s.smartEngine(today) ?: return emptyList()
         val since = today.minusDays(days.toLong())
         val sym = HashMap<String, IntArray>()
         val mood = HashMap<String, IntArray>()
