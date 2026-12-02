@@ -65,12 +65,19 @@ class CycleEngine(
     private val regularity: Int = 0,
     /** Hormonal contraception: no ovulation / fertile window. */
     val hormonal: Boolean = false,
+    /** Ovulation day confirmed from the temperature rise in the open cycle: the next period is then predicted from it. */
+    private val ovulationHint: LocalDate? = null,
 ) {
     val bleedingSet: Set<LocalDate> = bleeding.toSet()
     val periods: List<Period> = derivePeriods(bleedingSet)
     val cycleLengths: List<Int> = periods.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.start, b.start).toInt() }
         .filter { it in MIN_CYCLE..MAX_CYCLE }
-    val predictedCycle: Int = blend(cycleLengths, defaultCycle)
+    /** Cycle lengths without one-off outliers; an unlogged period (about double length) counts as two cycles. */
+    val cleaned: CycleStats.Cleaned = CycleStats.clean(cycleLengths)
+    /** How well each model would have predicted this person's own past cycles; the best one is used for the next cycle. */
+    val backtest: BacktestResult? = Backtest.run(cleaned.lengths, defaultCycle)
+    val model: PredModel = backtest?.best ?: PredModel.WEIGHTED
+    val predictedCycle: Int = Predict.with(model, cleaned.lengths, defaultCycle)
     val predictedPeriod: Int = max(1, min(blend(periods.filter { it.end < today }.map { it.length }, defaultPeriod), 12))
     private val priorVariability: Int = when (regularity) { 0 -> 2; 2 -> 7; else -> 4 }
     val variability: Int = if (cycleLengths.size >= 2) {
@@ -95,9 +102,11 @@ class CycleEngine(
                 val len = ChronoUnit.DAYS.between(p.start, periods[i + 1].start).toInt()
                 out += Segment(p.start, len, p.end, ovulationFor(p.start, len), false)
             } else {
-                val len = max(predictedCycle, ChronoUnit.DAYS.between(p.start, today).toInt() + 1)
+                val sinceStart = ChronoUnit.DAYS.between(p.start, today).toInt() + 1
+                val hint = ovulationHint?.takeIf { !hormonal && it > p.start.plusDays(3) && !it.isAfter(today) }
+                val len = if (hint != null) max(ChronoUnit.DAYS.between(p.start, hint).toInt() + luteal, sinceStart) else max(predictedCycle, sinceStart)
                 val pEnd = if (p.end >= today) maxOf(p.end, p.start.plusDays(predictedPeriod - 1L)) else p.end
-                out += Segment(p.start, len, pEnd, ovulationFor(p.start, predictedCycle), false)
+                out += Segment(p.start, len, pEnd, hint ?: ovulationFor(p.start, predictedCycle), false)
             }
         }
         if (out.isNotEmpty()) {
