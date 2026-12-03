@@ -86,7 +86,11 @@ private fun HomeScreenContent(vm: AppVM) {
                 } else {
                     AnimatedContent(
                         targetState = vm.tab,
-                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (fadeIn(tween(280, delayMillis = 60)) + slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { dir * (it / 14) }) togetherWith
+                                (fadeOut(tween(160)) + slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -dir * (it / 20) })
+                        },
                         label = "tab",
                     ) { t ->
                         when (t) {

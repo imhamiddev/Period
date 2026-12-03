@@ -3,6 +3,7 @@ package dev.imhamid.period.ui
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -83,7 +84,7 @@ fun TopBar(
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).padding(padding),
+        modifier.appear().fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).padding(padding),
         content = content,
     )
 }
@@ -137,12 +138,12 @@ fun OutlinePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun LSwitch(checked: Boolean, onChange: (Boolean) -> Unit, color: Color = C.Pink) {
     val bg by animateColorAsState(if (checked) color else C.Track, tween(200), label = "sw")
-    val x by animateDpAsState(if (checked) 22.dp else 2.dp, tween(200), label = "swx")
+    val x by animateDpAsState(if (checked) 22.dp else 2.dp, spring(dampingRatio = 0.55f, stiffness = 520f), label = "swx")
     Box(
         Modifier.width(48.dp).height(28.dp).clip(RoundedCornerShape(14.dp)).background(bg)
             .pressable(role = androidx.compose.ui.semantics.Role.Switch) { onChange(!checked) },
     ) {
-        Box(Modifier.padding(start = x, top = 2.dp).size(24.dp).clip(CircleShape).background(Color.White))
+        Box(Modifier.padding(start = x, top = 2.dp).size(24.dp).popWhen(checked).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -213,7 +214,7 @@ fun CircleOpt(
         modifier.then(if (onClick != null) Modifier.pressable(role = androidx.compose.ui.semantics.Role.Checkbox) { onClick() } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).popWhen(selected).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (selected) Color.White else selectedColor, modifier = Modifier.size(size * 0.48f))
         }
         if (count != null) Txt("${Fa.n(count)}×", 16.sp, FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -256,7 +257,7 @@ fun FlowOpt(id: String, selected: Boolean, count: Int? = null, onClick: (() -> U
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(62.dp).clip(CircleShape).background(if (selected) C.Period.copy(alpha = 0.14f) else C.SurfaceAlt).border(2.dp, ring, CircleShape),
+            Modifier.size(62.dp).popWhen(selected).clip(CircleShape).background(if (selected) C.Period.copy(alpha = 0.14f) else C.SurfaceAlt).border(2.dp, ring, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Drops(Catalog.drops(id), 34.dp) }
         if (count != null) Txt("${Fa.n(count)}×", 16.sp, FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -271,7 +272,7 @@ fun SegTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, color
         options.forEachIndexed { i, t ->
             val bg by animateColorAsState(if (i == selected) color else Color.Transparent, tween(200), label = "seg")
             Box(
-                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp)).background(bg).pressable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(i) },
+                Modifier.weight(1f).height(42.dp).popWhen(i == selected).clip(RoundedCornerShape(11.dp)).background(bg).pressable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) { Txt(t, 15.sp, FontWeight.Medium, if (i == selected) Color.White else C.Text) }
         }
@@ -282,7 +283,7 @@ fun SegTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, color
 fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) C.Pink else Color.Transparent, tween(180), label = "fc")
     Box(
-        Modifier.clip(RoundedCornerShape(22.dp)).background(bg).border(1.dp, if (selected) C.Pink else C.Line, RoundedCornerShape(22.dp))
+        Modifier.popWhen(selected).clip(RoundedCornerShape(22.dp)).background(bg).border(1.dp, if (selected) C.Pink else C.Line, RoundedCornerShape(22.dp))
             .pressable { onClick() }.padding(horizontal = 18.dp, vertical = 9.dp),
     ) { Txt(text, 14.sp, FontWeight.Medium, if (selected) Color.White else C.Text) }
 }

@@ -318,6 +318,10 @@ class Repo(private val store: SessionStore) {
     suspend fun houseSell(item: String) = houseRpc("home_sell") { put("p_item", item) }
     suspend fun houseTheme(item: String) = houseRpc("home_theme") { put("p_item", item) }
     suspend fun houseRemove(uid: String) = houseRpc("home_remove") { put("p_uid", uid) }
+    // ---- bigger home (supabase/migrations_014_house_world.sql)
+    suspend fun housePlotBuy(room: String) = houseRpc("home_plot_buy") { put("p_room", room) }
+    suspend fun houseBuild(room: String, type: String) = houseRpc("home_room_build") { put("p_room", room); put("p_type", type) }
+    suspend fun houseThemeRoom(room: String, item: String) = houseRpc("home_theme_room") { put("p_room", room); put("p_item", item) }
     suspend fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseRpc("home_put") {
         put("p_uid", uid); put("p_item", item); put("p_x", x); put("p_z", z); put("p_r", r)
     }
