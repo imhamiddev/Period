@@ -9,6 +9,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 class HouseCatalogTest {
@@ -48,6 +54,50 @@ class HouseCatalogTest {
         }
     }
 
+    @Test
+    fun `room types point at free styles that exist`() {
+        val need = setOf("hall", "room", "bedroom", "bath", "toilet", "kitchen")
+        assertTrue("missing room types", catalog.rooms.map { it.id }.containsAll(need))
+        assertEquals(catalog.rooms.size, catalog.rooms.map { it.id }.toSet().size)
+        catalog.rooms.forEach { r ->
+            assertTrue("${r.id}: price", r.price > 0)
+            val wall = catalog.item(r.wall); val floor = catalog.item(r.floor)
+            assertEquals("${r.id}: wall ${r.wall}", "paint", wall?.kind)
+            assertEquals("${r.id}: floor ${r.floor}", "tile", floor?.kind)
+            assertEquals("${r.id}: default wall is free", 0, wall?.price)
+            assertEquals("${r.id}: default floor is free", 0, floor?.price)
+        }
+    }
+
+    @Test
+    fun `every piece is drawn by a recipe or by a hand drawn base of the first shop`() {
+        val root = Json.parseToJsonElement(module("src/main/assets/house/catalog.json").readText()).jsonObject
+        val recipes = root.getValue("recipes").jsonObject
+        val handDrawn = Json.parseToJsonElement(module("../supabase/house_catalog_base.json").readText()).jsonObject
+            .getValue("items").jsonArray.mapNotNull { (it as JsonObject)["b"]?.jsonPrimitive?.content }.toSet()
+        root.getValue("items").jsonArray.map { it.jsonObject }.filter { it.getValue("kind").jsonPrimitive.content in setOf("floor", "rug", "wall") }.forEach {
+            val b = it.getValue("b").jsonPrimitive.content
+            assertTrue("${it.getValue("id")}: base $b has no recipe and is not hand drawn", b in recipes || b in handDrawn)
+        }
+        recipes.forEach { (k, v) ->
+            val parts = v.jsonObject.getValue("p") as JsonArray
+            assertTrue("$k: empty recipe", parts.isNotEmpty())
+        }
+        assertTrue("the shop should be big", catalog.items.size >= 500)
+        assertTrue(catalog.cats.size >= 15)
+    }
+
+    @Test
+    fun `migration 014 carries every price, the room types and the land price`() {
+        val sql = module("../supabase/migrations_014_house_world.sql").readText()
+        val rows = Regex("""\('([a-z0-9_]+)', (\d+), '([a-z]+)'\)""").findAll(sql).associate { it.groupValues[1] to (it.groupValues[2].toInt() to it.groupValues[3]) }
+        catalog.items.forEach { assertEquals("${it.id}: run python3 supabase/gen_house_sql.py", it.price to it.kind, rows[it.id]) }
+        catalog.rooms.forEach { r ->
+            assertTrue("${r.id}: room type row", sql.contains("('${r.id}', ${r.price}, '${r.wall}', '${r.floor}')"))
+        }
+        assertTrue("land price", sql.contains("price := ${catalog.world.plotBase} + ${catalog.world.plotStep} * greatest(cnt - 1, 0)"))
+    }
+
     // a real answer of home_reward / home_get (captured from Postgres 16 with the migration applied)
     private val sample = """
         {"day":"2026-11-29","you":"11111111-1111-1111-1111-111111111111","coins":237,"gain":22,"streak":1,"version":12,"earned_total":87,
@@ -66,6 +116,16 @@ class HouseCatalogTest {
         assertEquals(3.5, st.layout["st1"]!!.x, 0.0)
         assertEquals(1, st.placed("sofa_pink"))
         assertEquals(0, st.spare("sofa_pink"))
+        assertTrue("a server without migration 014 has no rooms", st.rooms.isEmpty())
+    }
+
+    @Test
+    fun `server answer with rooms parses`() {
+        val json = sample.replace("\"theme\":", "\"rooms\":{\"0,0\":{\"t\":\"hall\",\"wall\":\"wall_cream\",\"floor\":\"floor_wood\"},\"1,0\":{\"t\":\"yard\"}},\"theme\":")
+        val st = Api.json.decodeFromString(HouseState.serializer(), json)
+        assertEquals(2, st.rooms.size)
+        assertEquals("yard", st.rooms.getValue("1,0").t)
+        assertEquals("wall_cream", st.rooms.getValue("0,0").wall)
     }
 
     @Test

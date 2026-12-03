@@ -23,13 +23,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Inventory2
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.imhamid.period.data.HouseItem
+import dev.imhamid.period.data.HouseWorld
+import dev.imhamid.period.data.RoomType
 import dev.imhamid.period.data.HouseState
 import dev.imhamid.period.data.daily
 import dev.imhamid.period.data.missions
@@ -63,7 +70,7 @@ import kotlinx.coroutines.delay
 
 private val CoinGold = Color(0xFFFFB300)
 
-private enum class HousePanel { None, Shop, Bag, Missions }
+private enum class HousePanel { None, Shop, Bag, Build, Missions }
 
 /** Buttons talk to the native scene. */
 private class HouseController(vm: AppVM) {
@@ -89,6 +96,12 @@ fun HouseTab(vm: AppVM) {
     }
     LaunchedEffect(vm.house, vm.houseEpoch) { vm.house?.let { ctl.scene.push(it) } }
     LaunchedEffect(vm.houseBurst) { if (vm.houseBurst > 0) ctl.scene.burst++ }
+    // tapping a plot you can buy opens the build panel; while it is open the plot stays outlined
+    LaunchedEffect(ctl.scene.landSel) { if (ctl.scene.landSel != null) panel = HousePanel.Build }
+    LaunchedEffect(panel) {
+        ctl.scene.keepSel = panel == HousePanel.Build
+        if (panel != HousePanel.Build) ctl.scene.landSel = null
+    }
     DisposableEffect(Unit) { onDispose { vm.houseSel = null } }
 
     val shownCoins by animateIntAsState(st?.coins ?: 0, tween(700), label = "coins")
@@ -112,6 +125,24 @@ fun HouseTab(vm: AppVM) {
             } else {
                 HouseSceneView(ctl.scene, Modifier.fillMaxSize())
                 if (st == null) Txt("در حال ساختن خونه…", 14.sp, color = C.Muted, modifier = Modifier.align(Alignment.Center))
+                if (st != null) {
+                    val sc = ctl.scene
+                    val roomLabel = vm.houseCatalog.room(sc.rooms[sc.selRoom ?: ""]?.t ?: "")?.let { it.icon + " " + it.name }
+                        ?: if (sc.rooms[sc.selRoom ?: ""]?.t == HouseWorld.YARD) "🌿 حیاط" else ""
+                    Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                        AnimatedVisibility(roomLabel.isNotEmpty(), enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { -it }, exit = fadeOut(tween(150))) {
+                            Row(
+                                Modifier.clip(RoundedCornerShape(20.dp)).background(C.Surface).pressable { panel = HousePanel.Build }.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) { Txt(roomLabel, 13.sp, FontWeight.Medium) }
+                        }
+                    }
+                    Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MapButton(Icons.Rounded.Add, "بزرگ‌نمایی") { sc.zoomBy(1.4f) }
+                        MapButton(Icons.Rounded.Remove, "کوچک‌نمایی") { sc.zoomBy(1f / 1.4f) }
+                        MapButton(Icons.Rounded.CenterFocusStrong, "همه‌ی خونه") { sc.fitAll() }
+                    }
+                }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     if (st != null) {
                         AnimatedVisibility(
@@ -125,6 +156,7 @@ fun HouseTab(vm: AppVM) {
                                 when (panel) {
                                     HousePanel.Shop -> ShopPanel(vm, st, ctl) { panel = HousePanel.None }
                                     HousePanel.Bag -> BagPanel(vm, st, ctl) { panel = HousePanel.None }
+                                    HousePanel.Build -> BuildPanel(vm, st, ctl) { panel = HousePanel.None }
                                     HousePanel.Missions -> MissionsPanel(st, vm.snap?.me?.role == "her") { panel = HousePanel.None }
                                     HousePanel.None -> {}
                                 }
@@ -134,7 +166,7 @@ fun HouseTab(vm: AppVM) {
                     if (panel == HousePanel.None && st != null) {
                         val sel = vm.houseSel
                         if (sel != null) SelectionBar(vm, ctl, vm.houseCatalog.item(sel.second)?.name ?: "")
-                        else ActionBar(onShop = { panel = HousePanel.Shop }, onBag = { panel = HousePanel.Bag }, onMissions = { panel = HousePanel.Missions })
+                        else ActionBar(onShop = { panel = HousePanel.Shop }, onBag = { panel = HousePanel.Bag }, onBuild = { panel = HousePanel.Build }, onMissions = { panel = HousePanel.Missions })
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -159,11 +191,12 @@ private fun Problem(msg: String, modifier: Modifier) {
 
 // ---------------------------------------------------------------------- bottom bars
 @Composable
-private fun ActionBar(onShop: () -> Unit, onBag: () -> Unit, onMissions: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun ActionBar(onShop: () -> Unit, onBag: () -> Unit, onBuild: () -> Unit, onMissions: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BarButton(Icons.Rounded.Storefront, "فروشگاه", Modifier.weight(1f), C.Pink, Color.White, onShop)
-        BarButton(Icons.Rounded.Inventory2, "وسایل من", Modifier.weight(1f), C.Surface, C.Text, onBag)
-        BarButton(Icons.Rounded.EmojiEvents, "سکه بگیر", Modifier.weight(1f), C.Surface, C.Text, onMissions)
+        BarButton(Icons.Rounded.Inventory2, "وسایل", Modifier.weight(1f), C.Surface, C.Text, onBag)
+        BarButton(Icons.Rounded.Construction, "ساخت", Modifier.weight(1f), C.Surface, C.Text, onBuild)
+        BarButton(Icons.Rounded.EmojiEvents, "سکه", Modifier.weight(1f), C.Surface, C.Text, onMissions)
     }
 }
 
@@ -173,8 +206,8 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, tex
         modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(bg).pressable { onClick() },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
-        Txt(text, 14.sp, FontWeight.Bold, fg, Modifier.padding(start = 6.dp))
+        Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Txt(text, 13.sp, FontWeight.Bold, fg, Modifier.padding(start = 4.dp), maxLines = 1)
     }
 }
 
@@ -239,7 +272,12 @@ private fun ColumnScope.ShopPanel(vm: AppVM, st: HouseState, ctl: HouseControlle
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(cat.cats) { c -> FilterChip(c.name, current == c.id) { current = c.id } }
     }
-    Spacer(Modifier.height(10.dp))
+    val styleCat = cat.items.firstOrNull { it.cat == current }?.isTheme == true
+    if (styleCat) {
+        val rn = cat.room(ctl.scene.rooms[ctl.scene.selRoom ?: ""]?.t ?: "")?.name ?: "حیاط"
+        Txt("روی «$rn» اعمال می‌شه؛ اتاق دیگه‌ای می‌خوای، تو نقشه بهش بزن", 12.sp, color = C.Muted, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+    }
+    Spacer(Modifier.height(if (styleCat) 2.dp else 10.dp))
     val list = cat.items.filter { it.cat == current }
     LazyVerticalGrid(
         GridCells.Fixed(3), modifier = Modifier.weight(1f),
@@ -253,14 +291,14 @@ private fun ColumnScope.ShopPanel(vm: AppVM, st: HouseState, ctl: HouseControlle
 @Composable
 private fun ShopCard(vm: AppVM, st: HouseState, ctl: HouseController, item: HouseItem) {
     val owned = st.inventory[item.id] ?: 0
-    val themeActive = st.theme.values.contains(item.id)
+    val themeActive = ctl.scene.rooms[ctl.scene.selRoom ?: ""]?.let { it.wall == item.id || it.floor == item.id } ?: false
     val usable = item.isTheme && (owned > 0 || item.price == 0)
     val canBuy = st.coins >= item.price && !(item.isTheme && owned > 0)
     val dim = !usable && !canBuy
     Column(
         Modifier.clip(RoundedCornerShape(18.dp)).background(C.Paper).pressable {
             when {
-                usable -> if (!themeActive) vm.houseTheme(item.id)
+                usable -> if (!themeActive) ctl.scene.applyTheme(item.id)
                 canBuy -> vm.houseBuy(item.id) { id -> ctl.place(id) }
                 else -> vm.toast("سکه‌ات کافی نیست؛ از «سکه بگیر» کمک بگیر")
             }
@@ -310,9 +348,9 @@ private fun ColumnScope.BagPanel(vm: AppVM, st: HouseState, ctl: HouseController
             }
         }
         items(themes, key = { "t" + it.id }) { item ->
-            val active = st.theme.values.contains(item.id)
+            val active = ctl.scene.rooms[ctl.scene.selRoom ?: ""]?.let { it.wall == item.id || it.floor == item.id } ?: false
             Column(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(C.Paper).pressable { if (!active) vm.houseTheme(item.id) }.padding(8.dp),
+                Modifier.clip(RoundedCornerShape(18.dp)).background(C.Paper).pressable { if (!active) ctl.scene.applyTheme(item.id) }.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Thumb(item.id, 72)
@@ -352,5 +390,108 @@ private fun TaskRow(title: String, reward: String, have: Int, need: Int, done: B
             Txt(title, 14.sp, FontWeight.Medium, if (done) C.Muted else C.Text, lineHeight = 20.sp)
         }
         Txt(reward, 12.sp, FontWeight.Bold, if (done) C.Muted else CoinGold)
+    }
+}
+
+
+// ---------------------------------------------------------------------- map buttons + build panel
+@Composable
+private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).clip(CircleShape).background(C.Surface).pressable(role = null) { onClick() }, contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = C.Text, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun ColumnScope.BuildPanel(vm: AppVM, st: HouseState, ctl: HouseController, onClose: () -> Unit) {
+    val s = ctl.scene
+    val cat = vm.houseCatalog
+    var confirm by remember { mutableStateOf<RoomType?>(null) }
+    PanelHeader("ساخت‌وساز", onClose)
+    Spacer(Modifier.height(8.dp))
+    if (s.legacy) {
+        Txt(
+            "برای بزرگ‌کردن خونه، فایل migrations_014_house_world.sql رو یک بار توی Supabase، بخش SQL Editor اجرا کن.",
+            14.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp), lineHeight = 22.sp,
+        )
+        return
+    }
+    val land = s.landSel
+    val key = s.selRoom
+    val cur = key?.let { s.rooms[it] }
+    LazyVerticalGrid(
+        GridCells.Fixed(2), modifier = Modifier.weight(1f),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Txt("${Fa.n(s.rooms.size)} از ${Fa.n(HouseWorld.GRID * HouseWorld.GRID)} زمین مال شماست", 13.sp, FontWeight.Bold, C.Muted)
+        }
+        if (land != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val afford = st.coins >= s.landPrice
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Paper).padding(14.dp)) {
+                    Txt("زمین خالی کنار خونه", 16.sp, FontWeight.Bold)
+                    Txt("اول زمین رو می‌خری و حیاط می‌شه؛ بعد هر اتاقی که خواستی روش می‌سازی.", 12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Price(s.landPrice, !afford)
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(20.dp)).background(if (afford) C.Pink else C.SurfaceAlt)
+                                .pressable {
+                                    if (afford) { s.pendingFocus = land; vm.housePlotBuy(land) { s.landSel = null; s.selRoom = land } }
+                                    else vm.toast("سکه‌ات کافی نیست؛ از «سکه» کمک بگیر")
+                                }.padding(horizontal = 22.dp, vertical = 9.dp),
+                        ) { Txt("بخر", 14.sp, FontWeight.Bold, if (afford) Color.White else C.Muted) }
+                    }
+                }
+            }
+        } else if (key != null && cur != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val now = if (cur.t == HouseWorld.YARD) "🌿 حیاط (زمین خالی)" else cat.room(cur.t)?.let { it.icon + " " + it.name } ?: "اتاق"
+                Column {
+                    Txt("اتاق انتخاب‌شده: $now", 15.sp, FontWeight.Bold)
+                    Txt("برای ساختن یا بازسازی، نوعش رو انتخاب کن (باید خالی از وسیله باشه)", 12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            items(cat.rooms, key = { it.id }) { t ->
+                val here = cur.t == t.id
+                val afford = st.coins >= t.price
+                Column(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(if (here) C.PinkSoft else C.Paper)
+                        .pressable {
+                            when {
+                                here -> vm.toast("الان همینه")
+                                !afford -> vm.toast("سکه‌ات کافی نیست؛ از «سکه» کمک بگیر")
+                                cur.t == HouseWorld.YARD -> vm.houseBuild(key, t.id)
+                                else -> confirm = t
+                            }
+                        }.padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Txt(t.icon, 24.sp)
+                        Txt(t.name, 14.sp, FontWeight.Bold, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                    }
+                    Txt(t.blurb, 11.sp, color = C.Muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
+                    Spacer(Modifier.height(6.dp))
+                    if (here) Txt("همینه", 12.sp, FontWeight.Bold, C.Green) else Price(t.price, !afford)
+                }
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Txt("برای زمین جدید روی علامت + کنار خونه بزن. دیوار و کف هر اتاق رو از فروشگاه عوض کن.", 12.sp, color = C.Muted, lineHeight = 18.sp)
+        }
+    }
+    val c = confirm
+    if (c != null && key != null) {
+        ConfirmDialog(
+            title = "بازسازی به ${c.name}؟",
+            text = "دیوار و کف این اتاق به حالت پیش‌فرض ${c.name} برمی‌گرده و ${Fa.n(c.price)} سکه می‌ره.",
+            confirm = "بازسازی",
+            danger = false,
+            onConfirm = { confirm = null; vm.houseBuild(key, c.id) },
+            onDismiss = { confirm = null },
+        )
     }
 }

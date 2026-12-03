@@ -226,6 +226,7 @@ fun PrimaryButton(
 fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
+            .appear()
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(C.Surface)
@@ -392,8 +393,16 @@ fun AppDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 380f)) }
         androidx.compose.foundation.layout.Column(
-            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.Surface).padding(22.dp),
+            Modifier.padding(horizontal = 24.dp).graphicsLayer {
+                val e = enter.value
+                alpha = e.coerceIn(0f, 1f)
+                scaleX = 0.88f + 0.12f * e
+                scaleY = 0.88f + 0.12f * e
+                translationY = (1f - e) * 24.dp.toPx()
+            }.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.Surface).padding(22.dp),
         ) {
             Txt(title, 20.sp, FontWeight.Bold)
             androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))

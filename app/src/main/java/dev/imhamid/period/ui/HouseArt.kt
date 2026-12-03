@@ -220,6 +220,7 @@ private fun DrawScope.seatLike(
 
 internal fun DrawScope.itemShadow(P: Proj, kind: String, b: String, w: Float, d: Float, cx: Float, cz: Float) {
     if (kind == "rug") return
+    HouseRecipes.floorOf(b)?.let { if (it.small || it.round) { softShadow(P, cx, cz, w * 0.36f, d * 0.36f); return } }
     when (b) {
         "floor_lamp" -> softShadow(P, cx, cz, 0.28f, 0.28f)
         "plant_small", "cat", "teddy", "gift_box" -> softShadow(P, cx, cz, w * 0.36f, d * 0.36f)
@@ -237,6 +238,7 @@ internal fun DrawScope.furniture(P: Proj, b: String, kind: String, c: Color?, c2
     val front = (((r % 360) / 90) + 4) % 4 // 0:+z 1:+x 2:-z 3:-x
     val visFront = front <= 1
 
+    HouseRecipes.floorOf(b)?.let { drawRecipe(P, it, c, c2, bad, w, d, cx, cz, r); return }
     if (kind == "rug") { rug(P, b, col, tint(c2 ?: col.dk(0.08f)), w, d, cx, cz); return }
 
     when (b) {
@@ -505,6 +507,7 @@ private fun DrawScope.rug(P: Proj, b: String, a: Color, a2: Color, w: Float, d: 
 // ---------------------------------------------------------------------- wall things
 
 internal fun DrawScope.wallArt(P: Proj, b: String, c: Color?, r: Int, along: Float, w: Float, y: Float, bad: Boolean) {
+    HouseRecipes.wallOf(b)?.let { drawWallRecipe(P, it, c, r, along, w, y, it.h, bad); return }
     val t = HouseAnim.t
     val a0 = along - w / 2f; val a1 = along + w / 2f
     val wh = wallHeightOf(b)
@@ -618,111 +621,5 @@ internal fun DrawScope.wallArt(P: Proj, b: String, c: Color?, r: Int, along: Flo
                 drawPath(polyPath(listOf(bl, mid + Offset(-P.a * 0.25f, P.a * 0.1f), br)), tint(Pal.Mint.dk(0.1f)))
             }
         }
-    }
-}
-
-// ---------------------------------------------------------------------- the room
-
-internal fun DrawScope.drawDioramaRoom(P: Proj, wall: Look?, floor: Look?) {
-    val R = ROOM.toFloat()
-    val H = WALL_H
-    val slab = 0.34f
-    // base slab under the floor, like a diorama
-    val slabC = Color(0xFFE5C396)
-    val slabFront = listOf(P.p(0f, R), P.p(R, R), P.p(R, R, -slab), P.p(0f, R, -slab))
-    val slabSide = listOf(P.p(R, 0f), P.p(R, R), P.p(R, R, -slab), P.p(R, 0f, -slab))
-    val rr = Stroke(width = max(2f, P.a * 0.1f), join = StrokeJoin.Round)
-    drawPath(polyPath(slabFront), slabC, style = rr)
-    drawPath(polyPath(slabSide), slabC.dk(0.14f), style = rr)
-    drawPath(polyPath(slabFront), Brush.verticalGradient(listOf(slabC.lt(0.1f), slabC.dk(0.06f)), startY = slabFront[3].y, endY = slabFront[0].y))
-    drawPath(polyPath(slabSide), Brush.verticalGradient(listOf(slabC.dk(0.08f), slabC.dk(0.2f)), startY = slabSide[3].y, endY = slabSide[0].y))
-
-    // floor
-    val fc = floor?.tcs?.takeIf { it.isNotEmpty() }
-        ?: listOf(Color(0xFFE8C9A0), Color(0xFFDFBB90), Color(0xFFECD0AA), Color(0xFFD9B48A), Color(0xFFE4C39A))
-    val ft = floor?.tt ?: "planks"
-    for (i in 0 until ROOM) for (j in 0 until ROOM) {
-        val col = when (ft) {
-            "checker" -> fc[(i + j) % fc.size]
-            "planks" -> fc[(j + (if (i % 4 == 3) 1 else 0)) % fc.size]
-            "stone" -> fc[(i * 3 + j * 5) % fc.size]
-            else -> fc[0]
-        }
-        drawPath(polyPath(listOf(P.p(i.toFloat(), j.toFloat()), P.p(i + 1f, j.toFloat()), P.p(i + 1f, j + 1f), P.p(i.toFloat(), j + 1f))), col)
-    }
-    val seam = Pal.Ink.copy(alpha = if (ft == "planks") 0.13f else 0.07f)
-    val sw = max(1f, P.a * 0.03f)
-    if (ft == "planks") {
-        for (k in 0..ROOM) drawLine(seam, P.p(0f, k.toFloat()), P.p(R, k.toFloat()), strokeWidth = sw)
-        for (j in 0 until ROOM) for (i in 0..ROOM step 4) {
-            val xi = (i + (j % 2) * 2).toFloat()
-            if (xi in 0f..R) drawLine(seam, P.p(xi, j.toFloat()), P.p(xi, j + 1f), strokeWidth = sw)
-        }
-    } else {
-        for (k in 0..ROOM) {
-            drawLine(seam, P.p(k.toFloat(), 0f), P.p(k.toFloat(), R), strokeWidth = sw)
-            drawLine(seam, P.p(0f, k.toFloat()), P.p(R, k.toFloat()), strokeWidth = sw)
-        }
-    }
-    // warm light pool on the floor
-    val pool = P.p(R * 0.55f, R * 0.55f)
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0xFFFFE9B8).copy(alpha = 0.32f), Color(0xFFFFE9B8).copy(alpha = 0f)), center = pool, radius = P.a * R * 0.9f),
-        radius = P.a * R * 0.9f,
-        center = pool,
-    )
-    // contact darkening along the walls
-    for (k in 1..4) {
-        val m = 0.18f * k
-        val al = 0.05f
-        drawPath(polyPath(listOf(P.p(0f, 0f), P.p(R, 0f), P.p(R, m), P.p(0f, m))), Pal.Ink.copy(alpha = al))
-        drawPath(polyPath(listOf(P.p(0f, 0f), P.p(m, 0f), P.p(m, R), P.p(0f, R))), Pal.Ink.copy(alpha = al))
-    }
-
-    // walls: pink back wall + lilac side wall by default, or the bought paint
-    val wc = wall?.tcs?.takeIf { it.isNotEmpty() }
-    val stripe = wall?.tt == "stripe"
-    val backBase = wc?.get(0) ?: Color(0xFFF7CFE0)
-    val leftBase = wc?.get(0)?.dk(0.07f) ?: Color(0xFFDCCDF5)
-    for (k in 0 until ROOM) {
-        val cb = if (stripe && wc != null) wc[k % wc.size] else backBase
-        val cl = if (stripe && wc != null) wc[k % wc.size].dk(0.07f) else leftBase
-        val bq = listOf(P.p(k.toFloat(), 0f), P.p(k + 1f, 0f), P.p(k + 1f, 0f, H), P.p(k.toFloat(), 0f, H))
-        val lq = listOf(P.p(0f, k.toFloat()), P.p(0f, k + 1f), P.p(0f, k + 1f, H), P.p(0f, k.toFloat(), H))
-        drawPath(polyPath(bq), Brush.verticalGradient(listOf(cb.lt(0.1f), cb.dk(0.05f)), startY = bq[3].y, endY = bq[0].y))
-        drawPath(polyPath(lq), Brush.verticalGradient(listOf(cl.lt(0.06f), cl.dk(0.07f)), startY = lq[3].y, endY = lq[0].y))
-    }
-    // gentle sunlight wash on the back wall
-    val wash = P.p(R * 0.62f, 0f, H * 0.55f)
-    drawCircle(
-        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0f)), center = wash, radius = P.a * 3.2f),
-        radius = P.a * 3.2f,
-        center = wash,
-    )
-    // baseboards and crown
-    val trim = Pal.Milk
-    drawPath(polyPath(listOf(P.p(0f, 0f), P.p(R, 0f), P.p(R, 0f, 0.26f), P.p(0f, 0f, 0.26f))), trim)
-    drawPath(polyPath(listOf(P.p(0f, 0f), P.p(0f, R), P.p(0f, R, 0.26f), P.p(0f, 0f, 0.26f))), trim.dk(0.07f))
-    drawPath(polyPath(listOf(P.p(0f, 0f, H - 0.2f), P.p(R, 0f, H - 0.2f), P.p(R, 0f, H), P.p(0f, 0f, H))), trim)
-    drawPath(polyPath(listOf(P.p(0f, 0f, H - 0.2f), P.p(0f, R, H - 0.2f), P.p(0f, R, H), P.p(0f, 0f, H))), trim.dk(0.07f))
-    // thick wall tops (the cut edge of the diorama)
-    val th = 0.2f
-    val topC = Color(0xFFFFFAF2)
-    drawPath(polyPath(listOf(P.p(-th, -th, H), P.p(R, -th, H), P.p(R, 0f, H), P.p(0f, 0f, H), P.p(0f, R, H), P.p(-th, R, H))), topC)
-    drawPath(polyPath(listOf(P.p(-th, -th, H), P.p(R, -th, H), P.p(R, -th, H - 0.12f), P.p(-th, -th, H - 0.12f))), trim.dk(0.04f))
-    drawPath(polyPath(listOf(P.p(-th, -th, H), P.p(-th, R, H), P.p(-th, R, H - 0.12f), P.p(-th, -th, H - 0.12f))), trim.dk(0.12f))
-}
-
-/** Dust motes drifting in the warm light. */
-internal fun DrawScope.drawSparkles(P: Proj) {
-    val t = HouseAnim.t
-    val R = ROOM.toFloat()
-    for (i in 0 until 12) {
-        val u = ((i * 0.6180339f) + t * 0.012f * (1f + (i % 3) * 0.4f)) % 1f
-        val x = (0.1f + 0.8f * ((i * 0.37f) % 1f)) * R
-        val z = (0.1f + 0.8f * ((i * 0.71f + 0.2f) % 1f)) * R
-        val h = u * (WALL_H - 0.4f) + 0.3f
-        val al = (sin(u * PI.toFloat())).coerceIn(0f, 1f) * 0.5f
-        drawCircle(Color.White.copy(alpha = al), max(1.2f, P.a * (0.025f + 0.012f * (i % 3))), P.p(x, z, h) + Offset(sin(t * 0.8f + i) * P.a * 0.1f, 0f))
     }
 }
