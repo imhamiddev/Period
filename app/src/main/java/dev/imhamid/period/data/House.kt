@@ -26,10 +26,28 @@ data class HouseItem(
 @Serializable
 data class HouseCat(val id: String, val name: String)
 
+/** A kind of room that can be built on a plot (catalog.json "rooms"; prices are checked against the SQL by HouseCatalogTest). */
 @Serializable
-data class HouseCatalog(val cats: List<HouseCat> = emptyList(), val items: List<HouseItem> = emptyList()) {
+data class RoomType(val id: String, val name: String, val price: Int = 0, val wall: String = "", val floor: String = "", val blurb: String = "", val icon: String = "")
+
+/** Land price: [plotBase] for the second plot, then [plotStep] more for each plot you already own. */
+@Serializable
+data class WorldCfg(@SerialName("plot_base") val plotBase: Int = 80, @SerialName("plot_step") val plotStep: Int = 20)
+
+@Serializable
+data class HouseCatalog(
+    val cats: List<HouseCat> = emptyList(),
+    val items: List<HouseItem> = emptyList(),
+    val rooms: List<RoomType> = emptyList(),
+    val world: WorldCfg = WorldCfg(),
+) {
     fun item(id: String): HouseItem? = items.firstOrNull { it.id == id }
+    fun room(id: String): RoomType? = rooms.firstOrNull { it.id == id }
 }
+
+/** One plot of the home: its kind (`yard` = bare land, anything else = a built room) and its own wall / floor. */
+@Serializable
+data class RoomState(val t: String = "yard", val wall: String? = null, val floor: String? = null)
 
 /** A piece standing in the room: item id, centre of its footprint (cells) and rotation. */
 @Serializable
@@ -44,6 +62,8 @@ data class HouseState(
     val inventory: Map<String, Int> = emptyMap(),
     val layout: Map<String, Placed> = emptyMap(),
     val theme: Map<String, String> = emptyMap(),
+    /** "col,row" -> plot. Empty on a server that has not run migrations_014_house_world.sql yet (then only the first room exists). */
+    val rooms: Map<String, RoomState> = emptyMap(),
     val streak: Int = 0,
     @SerialName("earned_total") val earnedTotal: Int = 0,
     val version: Int = 0,
