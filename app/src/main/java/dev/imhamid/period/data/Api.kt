@@ -89,6 +89,13 @@ object Api {
         m.contains("rate_limited") -> ERR_RATE
         m.contains("bad_day") -> "تاریخ معتبر نیست"
         m.contains("role_locked") -> "بعد از ساخت حساب، نقش قابل تغییر نیست"
+        m.contains("Could not find the function", true) && (m.contains("home_plot") || m.contains("home_room") || m.contains("home_build")) ->
+            "برای بزرگ‌کردن خونه باید migrations_014_house_world.sql رو توی Supabase اجرا کنی"
+        m.contains("plot_taken") -> "این زمین قبلاً خریده شده"
+        m.contains("plot_far") -> "زمین باید کنار خونه‌ت باشه"
+        m.contains("plot_not_empty") -> "اول وسایل این اتاق رو جمع کن"
+        m.contains("bad_room") || m.contains("bad_type") -> "این اتاق یا نوع اتاق معتبر نیست"
+        m.contains("no_land") -> "اول این زمین رو بخر"
         m.contains("schema cache", true) || m.contains("Could not find the table", true) ->
             "دیتابیس کامل آماده نیست؛ فایل‌های migrations رو به ترتیب توی Supabase اجرا کن"
         m.contains("too_many") -> "از این وسیله به اندازه‌ی کافی داری"
