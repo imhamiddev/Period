@@ -177,6 +177,31 @@ class HousePlan(private val types: Map<String, String>, private val joins: Set<S
         return out
     }
 
+    /**
+     * The shared walls between the plots in [keys] (every touching pair once, as "the wall of the plot that owns it"):
+     * the walls the player can merge or split by hand. Pairs that cannot merge (a room next to bare land) are left out.
+     */
+    fun wallsBetween(keys: Set<String>): List<MergeOption> {
+        val out = ArrayList<MergeOption>()
+        for (k in keys) {
+            val (c, r) = HouseWorld.parse(k) ?: continue
+            if (HouseWorld.key(c, r - 1) in keys && canMerge(c, r, 0)) out.add(MergeOption(c, r, 0, c to r - 1, joined(c, r, 0)))
+            if (HouseWorld.key(c - 1, r) in keys && canMerge(c, r, 1)) out.add(MergeOption(c, r, 1, c - 1 to r, joined(c, r, 1)))
+        }
+        return out
+    }
+
+    /** How many touching pairs among [keys] can never merge (a room next to bare land). */
+    fun unmergeablePairs(keys: Set<String>): Int {
+        var n = 0
+        for (k in keys) {
+            val (c, r) = HouseWorld.parse(k) ?: continue
+            if (HouseWorld.key(c, r - 1) in keys && owns(c, r - 1) && !canMerge(c, r, 0)) n++
+            if (HouseWorld.key(c - 1, r) in keys && owns(c - 1, r) && !canMerge(c, r, 1)) n++
+        }
+        return n
+    }
+
     /** Size of the used area in plots (columns, rows), at least 1 x 1. */
     fun extent(): Pair<Int, Int> {
         val o = owned()

@@ -18,6 +18,8 @@ data class HouseItem(
     val w: Int = 0,
     val d: Int = 0,
     val kind: String = "floor",
+    /** Section inside its category (e.g. "کاناپه و مبل" inside "نشیمن"); the shop groups by it. */
+    val s: String = "",
 ) {
     /** Wall paint / floor: applied to the room instead of being placed. */
     val isTheme: Boolean get() = kind == "paint" || kind == "tile"

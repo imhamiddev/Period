@@ -111,9 +111,10 @@ class HouseCatalogTest {
         val recipes = root.getValue("recipes").jsonObject
         val handDrawn = Json.parseToJsonElement(module("../supabase/house_catalog_base.json").readText()).jsonObject
             .getValue("items").jsonArray.mapNotNull { (it as JsonObject)["b"]?.jsonPrimitive?.content }.toSet()
+        val sprites = Json.parseToJsonElement(module("src/main/assets/house/sprites/sprites.json").readText()).jsonObject.getValue("bases").jsonObject.keys
         root.getValue("items").jsonArray.map { it.jsonObject }.filter { it.getValue("kind").jsonPrimitive.content in setOf("floor", "rug", "wall") }.forEach {
             val b = it.getValue("b").jsonPrimitive.content
-            assertTrue("${it.getValue("id")}: base $b has no recipe and is not hand drawn", b in recipes || b in handDrawn)
+            assertTrue("${it.getValue("id")}: base $b has no recipe, no 3D sprite and is not hand drawn", b in recipes || b in handDrawn || b in sprites)
         }
         recipes.forEach { (k, v) ->
             val parts = v.jsonObject.getValue("p") as JsonArray

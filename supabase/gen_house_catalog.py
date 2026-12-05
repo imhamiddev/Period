@@ -7,9 +7,11 @@ players own them) plus the big v2.18 catalog: ~hundreds of floor and wall pieces
 
 Everything here is data: to add a piece, add a recipe and a family() line, then run the two commands above.
 """
-import json, pathlib
+import json, pathlib, sys, fnmatch
 
 root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import house_models
 base = json.loads((root / "supabase/house_catalog_base.json").read_text(encoding="utf-8"))
 
 # ------------------------------------------------------------------ part helpers
@@ -89,7 +91,8 @@ cats = [
     ("living", "نشیمن"), ("bed", "اتاق خواب"), ("kitchen", "آشپزخونه"), ("dining", "ناهارخوری"), ("bath", "حمام و دستشویی"),
     ("study", "کار و مطالعه"), ("kids", "اتاق کودک"), ("tech", "برقی و سرگرمی"), ("light", "روشنایی"), ("plants", "گل و گیاه"),
     ("pets", "حیوون خونگی"), ("decor", "دکور"), ("rug", "فرش و موکت"), ("wall", "تابلو و دیوارکوب"), ("window", "پنجره و در"),
-    ("garden", "حیاط و باغ"), ("sport", "ورزش"), ("music", "موسیقی و هنر"), ("season", "مناسبتی و هدیه"),
+    ("garden", "حیاط و باغ"), ("nature", "طبیعت و کمپ"), ("sport", "ورزش"), ("music", "موسیقی و هنر"), ("season", "مناسبتی و هدیه"),
+    ("food", "غذا و نوشیدنی"), ("fun", "شهربازی و فروشگاه"),
     ("paint", "رنگ دیوار"), ("floor", "کف‌پوش"),
 ]
 MOVE = {  # old item -> new category
@@ -779,6 +782,12 @@ carpets = [("rose", "صورتی", "#f6c1d3"), ("lilac", "یاسی", "#d9c9f0"), 
 for key, name, hx in carpets: tile(f"floor_carpet_{key}", f"موکت {name}", 75, [hx], "carpet")
 
 # =====================================================================================================
+# 3D MODEL PIECES (house_models.py: CC0 Kenney kits rendered to sprites by tools/render_sprites.py)
+# =====================================================================================================
+for _id, _model, _name, _cat, _sec, _w, _d, _h, _price, _flags in house_models.NEW:
+    add(_id, _name, _cat, max(_price, 10), "floor", _w, _d, _id)
+
+# =====================================================================================================
 # ROOM TYPES + WORLD
 # =====================================================================================================
 rooms = [
@@ -808,6 +817,61 @@ for _it in items:
     if _it["price"] > 0: _it["price"] = _round5(_it["price"] * PRICE_X_ITEMS)
 for _r in rooms:
     _r["price"] = _round5(_r["price"] * PRICE_X_ROOMS)
+
+
+# =====================================================================================================
+# SHOP SECTIONS: every piece belongs to a section inside its category ("s"); the shop groups by it
+# =====================================================================================================
+SEC = {
+    "living": [("کاناپه و مبل", ["sofa", "armchair", "beanbag", "r_ottoman", "r_floor_cushion", "r_bench"]), ("میز و کنسول", ["coffee_table", "r_coffee_round", "r_side_table", "r_console"]),
+               ("تلویزیون و قفسه", ["tv_stand", "r_tv_floor", "bookshelf", "r_bookpile", "r_divider"]), ("ورودی و جاکفشی", ["r_shoe_rack", "r_coat_stand"]),
+               ("شومینه", ["r_fireplace"]), ("چراغ و گل", ["floor_lamp", "plant_big", "plant_small"])],
+    "pets": [("سگ و گربه", ["cat", "r_dog", "r_dog_house", "r_cat_tree", "r_pet_bed"]), ("حیوون‌های کوچیک", ["r_rabbit", "r_hamster", "r_bird_cage"]), ("آبزیان", ["aquarium", "r_fish_bowl"])],
+    "bed": [("تخت", ["bed"]), ("کمد و کشو", ["nightstand", "wardrobe", "r_dresser"]), ("آینه و آرایش", ["r_floor_mirror", "r_vanity"]), ("نور", ["r_lantern_bed"])],
+    "study": [("میز", ["desk", "r_computer_desk", "r_gaming_desk"]), ("صندلی", ["desk_chair"]), ("بایگانی و تخته", ["r_filing", "r_chalkboard"]), ("وسایل مطالعه", ["r_globe"])],
+    "kitchen": [("یخچال", ["fridge", "r_fridge_double"]), ("کابینت و میز کار", ["counter", "r_kitchen_cart", "r_island", "r_cabinet_tall"]), ("اجاق و سینک", ["r_stove", "r_sink"])],
+    "dining": [("میز", ["dining_table", "r_table_long", "r_table_round"]), ("صندلی و چهارپایه", ["chair_wood", "r_chair_cushion", "r_bar_stool"]), ("بوفه و ترالی", ["r_hutch", "r_tea_trolley", "r_samovar"])],
+    "rug": [("فرش گرد و ساده", ["rug_round", "rug_rect", "r_rug_oval"]), ("فرش طرح‌دار", ["r_rug_stripe", "r_rug_checker", "r_rug_border", "r_rug_flower", "r_rug_persian", "r_rug_paw"]),
+            ("پادری و راهرو", ["r_doormat", "r_mat_bath", "r_rug_runner", "r_stone_path"]), ("یوگا", ["r_yoga_mat"])],
+    "decor": [("عروسک و مجسمه", ["teddy", "r_statue", "r_trophy"]), ("گلدون", ["r_vase_tall", "r_pampas"]), ("ساعت و قفسه", ["r_floor_clock", "r_ladder_shelf"]), ("سبد و جا چتری", ["r_basket_blanket", "r_umbrella_stand"])],
+    "season": [("جشن و تولد", ["gift_box", "r_gift_pile", "r_balloons", "r_cake_table"]), ("عید و نوروز", ["r_haftsin", "r_yalda", "r_aghd"]), ("کریسمس و زمستان", ["r_xmas_tree", "r_snowman"]),
+               ("ولنتاین", ["r_big_heart", "r_valentine_bear"]), ("هالووین", ["r_pumpkin"])],
+    "wall": [("تابلو و قاب", ["frame_art", "frame_heart", "rw_art_*", "rw_gallery"]), ("ساعت", ["wall_clock", "rw_clock_*"]), ("قفسه‌ی دیواری", ["wall_shelf", "rw_shelf*"]),
+             ("آینه", ["mirror_round", "rw_mirror_*"]), ("نئون", ["rw_neon_*"]), ("چراغ و گیرلند", ["string_lights", "rw_sconce", "rw_fairy", "rw_heart_garland", "rw_pennant"]),
+             ("لوازم دیواری", ["window_day", "rw_ac", "rw_tv", "rw_hood", "rw_hooks", "rw_calendar", "rw_dreamcatcher", "rw_plant_hang"])],
+    "window": [("پنجره‌ی روز", ["rw_win_*_day"]), ("پنجره‌ی غروب", ["rw_win_*_sunset"]), ("پنجره‌ی شب", ["rw_win_*_night"]), ("در", ["rw_door_*"]), ("پرده و کرکره", ["rw_curtain_long", "rw_blinds", "rw_shutters"])],
+    "bath": [("حمام و دوش", ["r_bathtub", "r_shower"]), ("دستشویی و روشویی", ["r_toilet", "r_pedestal_sink", "r_bath_vanity"]), ("رختشویی", ["r_washer", "r_basket"]), ("حوله و پادری", ["r_towel_stand"])],
+    "kids": [("خواب و بازی", ["bed", "r_crib", "r_tent", "r_dollhouse"]), ("اسباب‌بازی", ["r_toy_box", "r_rocking_horse", "r_blocks", "r_toy_car", "r_bunny", "teddy"]), ("میز و سرسره", ["r_kids_table", "r_slide", "r_ball_pit"])],
+    "tech": [("صوتی و تصویری", ["r_speaker", "r_console", "desk_chair"]), ("هوا و تمیزی", ["r_fan", "r_humidifier", "r_purifier", "r_robot"]), ("دکور برقی", ["r_lava", "r_fish_tank"])],
+    "light": [("آباژور و چراغ ایستاده", ["floor_lamp", "r_arc_lamp"]), ("چراغ رومیزی", ["r_table_lamp"]), ("فانوس و شمع", ["r_lantern", "r_candle", "r_torch"])],
+    "plants": [("گلدان آپارتمانی", ["plant_big", "plant_small", "r_monstera", "r_snake_plant", "r_palm", "r_fern", "r_bamboo"]), ("کاکتوس و ساکولنت", ["r_cactus", "r_succulents"]),
+               ("گل", ["r_sunflower", "r_tulips", "r_orchid", "r_flower_vase"]), ("درخت و درختچه", ["r_bonsai", "r_olive", "r_topiary"])],
+    "garden": [("درخت و بوته", ["r_tree", "r_pine", "r_apple_tree", "r_palm_tree", "r_bush", "r_hedge", "r_rock"]), ("باغچه و آب", ["r_flower_bed", "r_fountain", "r_pond", "r_birdbath", "r_well"]),
+               ("نشستن و استراحت", ["r_bench_garden", "r_swing", "r_picnic", "r_hammock", "r_lounger", "r_umbrella_table", "r_gazebo"]), ("بازی و تفریح", ["r_trampoline", "r_sandbox", "r_pool", "r_bbq"]),
+               ("تزیین و حصار", ["r_fence", "r_mailbox", "r_lamp_post", "r_gnome"])],
+    "sport": [("دستگاه ورزشی", ["r_treadmill", "r_bike_ex", "r_weight_bench", "r_dumbbells", "r_swiss_ball", "r_punching_bag"]), ("بازی و مسابقه", ["r_pingpong", "r_billiard", "r_hoop", "r_foosball"]), ("دوچرخه", ["r_bicycle"])],
+    "music": [("ساز", ["r_piano", "r_keyboard", "r_guitar", "r_drums", "r_harp"]), ("لوازم موسیقی", ["r_record_player", "r_music_stand"]), ("نقاشی", ["r_easel"])],
+}
+_new_sec = {t[0]: t[4] for t in house_models.NEW}
+def _section(it):
+    if it["id"] in _new_sec: return _new_sec[it["id"]]
+    k = it["kind"]
+    if k == "paint":
+        n = it["name"]
+        return "کاشی" if "کاشی" in n else ("راه‌راه" if "راه" in n else ("ملایم و رایگان" if it["price"] == 0 else "رنگ ساده"))
+    if k == "tile":
+        n = it["name"]
+        for key, name in (("پارکت", "پارکت"), ("موکت", "موکت"), ("سنگ", "سنگ"), ("کاشی", "کاشی و سرامیک"), ("کف شطرنجی", "کاشی و سرامیک"), ("سرامیک", "کاشی و سرامیک")):
+            if key in n: return name
+        return "سایر"
+    b = it.get("b", "")
+    for name, pats in SEC.get(it["cat"], []):
+        if any(fnmatch.fnmatchcase(b, pt) for pt in pats): return name
+    return ""
+for _it in items:
+    _it["s"] = _section(_it)
+_lost = [it["id"] for it in items if not it["s"]]
+assert not _lost, "no section for: " + ", ".join(_lost[:30])
 
 NAMED = {"gold": "#f4c76a", "gray": "#b0bec5"}
 def fix(v):

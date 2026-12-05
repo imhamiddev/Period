@@ -69,3 +69,11 @@ Spline خروجی Kotlin ندارد و WebView قبلاً روی بعضی گوش
 - قیمت‌ها گرون‌تر شد (وسایل ×۳، اتاق ×۴، زمین ۴۰۰ + ۱۵۰ برای هر زمین). بعد از تغییر قیمت: `python3 supabase/gen_house_catalog.py && python3 supabase/gen_house_sql.py` و اجرای `supabase/migrations_015_house_merge.sql` در Supabase.
 - ادغام چند اتاق یا چند زمین: از «ساخت‌وساز» → «یکی‌کردن با همسایه‌ها» (۳۰۰ سکه، جداکردن رایگان).
 - مدل‌های سه‌بعدی CC0 (Kenney Furniture Kit): `python3 tools/render_sprites.py <پوشه‌ی glb>` عکس ایزومتریک می‌سازه (`assets/house/sprites`)؛ `HouseSprites.kt` ازشون به‌جای نقاشی قدیمی استفاده می‌کنه.
+
+## v2.20.0
+
+- **Manual merge**: خونه‌مون → ساخت → «انتخاب برای یکی‌کردن», then tap the rooms / plots that should become one space and press «یکی کن» (walls between picked neighbours, `merge_price` each) or «جدا کن» (free).
+- Zoom buttons removed (pinch / double tap does it).
+- Shop and bag: search bar, categories cut into sections (the `s` field of every catalog item, built by `gen_house_catalog.py`), cheapest first.
+- ~320 new pieces drawn from real 3D models (CC0 Kenney kits: nature, cube pets, food, holiday, arcade, market, fantasy town, graveyard, survival) and ~40 old hand-drawn ones now use a model too. Models and sizes live in `supabase/house_models.py`; `tools/render_sprites.py <models dir>` renders them to `assets/house/sprites`.
+- Run `supabase/migrations_015_house_merge.sql` again in Supabase (safe to re-run) so the new pieces have prices.

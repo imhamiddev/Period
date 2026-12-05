@@ -9,3 +9,5 @@ local.properties
 *.keystore
 signing/
 keystore.properties
+tools/.sprite_meta/
+__pycache__/
