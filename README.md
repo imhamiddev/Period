@@ -62,3 +62,10 @@ Spline خروجی Kotlin ندارد و WebView قبلاً روی بعضی گوش
 - Quick messages are sectioned (romantic, sad, spicy, fun, care, food). Mother / sister / friend connections only get the calm sections. There is no free-text message any more.
 - Messages are deleted automatically after 7 days: run `supabase/migrations_009_message_retention.sql` once (safe to re-run). It purges on every insert and, when `pg_cron` is enabled, hourly; the app also ignores anything older than 7 days.
 - Notifications (PMS, period, mood) are worded by who the receiver is to her: partner, mother ("your daughter…"), sister, friend, other.
+
+## خونه‌مون v2.19.0
+
+- دیوار بین اتاق‌های چسبیده کامل و بلنده؛ از «تنظیمات خونه» (دکمه‌ی چرخ‌دنده) می‌شه کوتاهش کرد.
+- قیمت‌ها گرون‌تر شد (وسایل ×۳، اتاق ×۴، زمین ۴۰۰ + ۱۵۰ برای هر زمین). بعد از تغییر قیمت: `python3 supabase/gen_house_catalog.py && python3 supabase/gen_house_sql.py` و اجرای `supabase/migrations_015_house_merge.sql` در Supabase.
+- ادغام چند اتاق یا چند زمین: از «ساخت‌وساز» → «یکی‌کردن با همسایه‌ها» (۳۰۰ سکه، جداکردن رایگان).
+- مدل‌های سه‌بعدی CC0 (Kenney Furniture Kit): `python3 tools/render_sprites.py <پوشه‌ی glb>` عکس ایزومتریک می‌سازه (`assets/house/sprites`)؛ `HouseSprites.kt` ازشون به‌جای نقاشی قدیمی استفاده می‌کنه.

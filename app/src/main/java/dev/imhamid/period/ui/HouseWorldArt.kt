@@ -167,7 +167,7 @@ private fun DrawScope.lowWall(P: Proj, side: Int, wall: Look?) {
 }
 
 /** Slab, floor and walls of a built room. */
-internal fun DrawScope.drawRoomBase(P: Proj, plan: HousePlan, c: Int, r: Int, wall: Look?, floor: Look?) {
+internal fun DrawScope.drawRoomBase(P: Proj, plan: HousePlan, c: Int, r: Int, wall: Look?, floor: Look?, lowWalls: Boolean = false) {
     slabs(P, plan, c, r, Color(0xFFE5C396))
     floorTiles(P, floor)
     val R = PLOT_F
@@ -177,10 +177,16 @@ internal fun DrawScope.drawRoomBase(P: Proj, plan: HousePlan, c: Int, r: Int, wa
         Brush.radialGradient(listOf(Color(0xFFFFE9B8).copy(alpha = 0.3f), Color(0xFFFFE9B8).copy(alpha = 0f)), center = pool, radius = P.a * R * 0.9f),
         radius = P.a * R * 0.9f, center = pool,
     )
+    // a wall is tall everywhere (also between two rooms); a merged wall is gone. "Low walls" in the house settings
+    // only lowers the walls between rooms, so you can see into the room behind.
     val backOuter = plan.hasOuterWall(c, r, 0)
     val leftOuter = plan.hasOuterWall(c, r, 1)
-    if (backOuter) fullWall(P, 0, wall, leftOuter) else if (plan.hasPartition(c, r, 0)) lowWall(P, 0, wall)
-    if (leftOuter) fullWall(P, 1, wall, backOuter) else if (plan.hasPartition(c, r, 1)) lowWall(P, 1, wall)
+    val backPart = plan.hasPartition(c, r, 0)
+    val leftPart = plan.hasPartition(c, r, 1)
+    val backFull = backOuter || (backPart && !lowWalls)
+    val leftFull = leftOuter || (leftPart && !lowWalls)
+    if (backFull) fullWall(P, 0, wall, leftFull) else if (backPart) lowWall(P, 0, wall)
+    if (leftFull) fullWall(P, 1, wall, backFull) else if (leftPart) lowWall(P, 1, wall)
 }
 
 private fun hash(a: Int, b: Int, i: Int): Float {
