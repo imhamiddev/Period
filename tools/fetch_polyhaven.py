@@ -62,7 +62,7 @@ def main():
         c = c.strip()
         if c not in cats:
             print(f"(no such category: {c} - run with --list)", file=sys.stderr); continue
-        wanted.update(get(f"{API}/assets?t=models&c={c}"))
+        wanted.update(get(f"{API}/assets?t=models" + ("" if c == "all" else f"&c={c}")))   # "all" = no category filter
     ids = sorted(wanted)
     if a.limit: ids = ids[:a.limit]
     print(len(ids), "models")
