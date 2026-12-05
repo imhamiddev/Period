@@ -47,13 +47,15 @@ def main():
     ap.add_argument("--res", default="1k", help="texture resolution: 1k, 2k, 4k")
     ap.add_argument("--limit", type=int, default=0, help="at most this many models (0 = all)")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--links", metavar="FILE.md", help="do not download: write a markdown list with the page and the direct glTF link of every model")
     a = ap.parse_args()
 
     cats = get(f"{API}/categories/models")
     if a.list:
         for name, n in sorted(cats.items(), key=lambda kv: -kv[1]): print(f"{name:24s} {n}")
         return
-    out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    out = pathlib.Path(a.out)
+    if not a.links: out.mkdir(parents=True, exist_ok=True)
     index = json.loads((out / "index.json").read_text()) if (out / "index.json").exists() else {}
     wanted = {}
     for c in a.cats.split(","):
@@ -64,6 +66,14 @@ def main():
     ids = sorted(wanted)
     if a.limit: ids = ids[:a.limit]
     print(len(ids), "models")
+    if a.links:
+        lines = ["# Poly Haven models (CC0)", ""]
+        for mid in ids:
+            info = wanted[mid]
+            try: g = get(f"{API}/files/{mid}")["gltf"][a.res]["gltf"]["url"]
+            except Exception: g = ""
+            lines.append(f"- [{info.get('name', mid)}](https://polyhaven.com/a/{mid})" + (f" - [glTF {a.res}]({g})" if g else ""))
+        pathlib.Path(a.links).write_text("\n".join(lines) + "\n"); print("wrote", a.links); return
     for n, mid in enumerate(ids, 1):
         info = wanted[mid]
         try:
