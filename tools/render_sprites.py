@@ -5,15 +5,28 @@ draws with its own projection (HouseSprites.kt).  Needs: pip install trimesh pyr
     PYOPENGL_PLATFORM=egl python3 tools/render_sprites.py /path/to/glb-dir
 
 The camera is the app's view: azimuth 45 degrees, elevation 30 degrees (2:1 dimetric), one world cell = A_REF px across.
-Models: https://github.com/shorepine/kenney (3d/furniture, mirror of kenney.nl Furniture Kit, license CC0).
+Models: https://github.com/shorepine/kenney (3d/<kit>/*.glb, a mirror of kenney.nl, license CC0). glb-dir holds one folder per kit
+(furniture, nature, food, holiday, cube-pets, ...) with each kit's Textures/colormap.png beside the models.
+
+Which model draws which base: the first shop below (MAP, furniture kit) and supabase/house_models.py (UPGRADE + NEW).
+Resumable: bases that already have a sprite are skipped (--all renders everything again); --part i/n renders every n-th base,
+--merge writes sprites.json from the pictures that exist.
 """
-import json, os, sys, pathlib, math
+import json, os, sys, pathlib, math, argparse
 os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
 import numpy as np, trimesh, pyrender
 from PIL import Image
 
 root = pathlib.Path(__file__).resolve().parent.parent
-glb_dir = pathlib.Path(sys.argv[1])
+ap = argparse.ArgumentParser()
+ap.add_argument("glb_dir")
+ap.add_argument("--all", action="store_true")
+ap.add_argument("--part", default="0/1")
+ap.add_argument("--merge", action="store_true")
+args = ap.parse_args()
+glb_dir = pathlib.Path(args.glb_dir)
+sys.path.insert(0, str(root / "supabase"))
+import house_models
 out_dir = root / "app/src/main/assets/house/sprites"
 out_dir.mkdir(parents=True, exist_ok=True)
 A_REF = 96                       # px per cell along the screen x axis (same as the app's Proj.a)
@@ -44,7 +57,9 @@ MAP = {
     "rug_round": ("rugRound", 0.05, True), "rug_rect": ("rugRectangle", 0.05, True), "r_rug_oval": ("rugRounded", 0.05, True),
     "r_doormat": ("rugDoormat", 0.05, True), "r_mat_bath": ("rugDoormat", 0.05, True),
 }
-MAP = {k: v for k, v in MAP.items() if v}
+MAP = {k: ("furniture/" + v[0], v[1], "nt" if v[2] else "n") for k, v in MAP.items() if v}
+for k, (mod, h, fl) in house_models.UPGRADE.items(): MAP[k] = (mod, h, fl)
+for (id_, mod, _n, _c, _s, _w, _d, h, _p, fl) in house_models.NEW: MAP[id_] = (mod, h, fl)
 dims = {}
 for it in cat["items"]:
     if it["kind"] in ("floor", "rug") and it["b"] in MAP: dims.setdefault(it["b"], (it["w"], it["d"]))
@@ -65,15 +80,22 @@ PXU = A_REF * math.sqrt(2)          # px per world unit in the view plane
 r = pyrender.OffscreenRenderer(SIZE * SS, SIZE * SS)
 
 
-def render(model, h_cells, w, d, rot):
+def render(model, h_cells, w, d, rot, uniform=False):
     sc = trimesh.load(str(glb_dir / f"{model}.glb"), force="scene")
+    for g in sc.geometry.values():      # bake the colormap texture into vertex colours (Kenney pieces are flat colours; avoids GL texture uploads)
+        if getattr(g.visual, "kind", "") == "texture":
+            g.visual = g.visual.to_color()
     b = sc.bounds; c = (b[0] + b[1]) / 2
     sc.apply_transform(trimesh.transformations.translation_matrix([-c[0], -b[0][1], -c[2]]))
     sc.apply_transform(trimesh.transformations.rotation_matrix(math.radians(-rot), [0, 1, 0]))
     b = sc.bounds
     dw, dd = (d, w) if rot in (90, 270) else (w, d)
     ex, ey, ez = b[1] - b[0]
-    S = np.diag([dw * 0.94 / ex, h_cells * 1.1 / ey, dd * 0.94 / ez, 1.0])
+    if uniform:     # organic pieces (trees, animals, food): keep the proportions, fit inside the footprint and the height
+        k = min(dw * 0.94 / ex, h_cells * 1.1 / ey, dd * 0.94 / ez)
+        S = np.diag([k, k, k, 1.0])
+    else:
+        S = np.diag([dw * 0.94 / ex, h_cells * 1.1 / ey, dd * 0.94 / ez, 1.0])
     sc.apply_transform(S)
     b = sc.bounds; c = (b[0] + b[1]) / 2
     sc.apply_transform(trimesh.transformations.translation_matrix([-c[0], -b[0][1], -c[2]]))
@@ -100,19 +122,38 @@ def gray(im):
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
+meta_dir = root / "tools" / ".sprite_meta"
+meta_dir.mkdir(exist_ok=True)
+sprites_json = out_dir / "sprites.json"
+old = json.loads(sprites_json.read_text()) if sprites_json.exists() else {"bases": {}}
+
+if not args.merge:
+    i, n = (int(x) for x in args.part.split("/"))
+    todo = [b for b in sorted(MAP) if args.all or b not in old["bases"]]
+    todo = [b for k, b in enumerate(todo) if k % n == i]
+    for base in todo:
+        if (meta_dir / f"{base}.json").exists() and not args.all: continue
+        model, h, flags = MAP[base]
+        tint = "t" in flags; uniform = "n" not in flags
+        w, d = dims[base]
+        entry = {"model": model, "tint": tint, "h": h, "r": {}}
+        for rot in (0, 90, 180, 270):
+            im = render(model, h, w, d, rot, uniform)
+            if tint: im = gray(im)
+            bb = im.getbbox()
+            if not bb: continue
+            crop = im.crop(bb)
+            crop.save(out_dir / f"{base}_{rot}.png", optimize=True)
+            entry["r"][str(rot)] = [SIZE // 2 - bb[0], SIZE // 2 - bb[1], crop.width, crop.height]   # anchor (ground centre) inside the png
+        (meta_dir / f"{base}.json").write_text(json.dumps(entry, separators=(",", ":")))
+        print(base, model, w, d, "tint" if tint else "", flush=True)
+
+# sprites.json = what was there + every freshly rendered base (pieces that left the shop are dropped)
 meta = {}
-for base, (model, h, tint) in sorted(MAP.items()):
-    w, d = dims[base]
-    entry = {"model": model, "tint": tint, "r": {}}
-    for rot in (0, 90, 180, 270):
-        im = render(model, h, w, d, rot)
-        if tint: im = gray(im)
-        bb = im.getbbox()
-        if not bb: continue
-        crop = im.crop(bb)
-        crop.save(out_dir / f"{base}_{rot}.png", optimize=True)
-        entry["r"][str(rot)] = [SIZE // 2 - bb[0], SIZE // 2 - bb[1], crop.width, crop.height]   # anchor (ground centre) inside the png
-    meta[base] = entry
-    print(base, model, w, d, "tint" if tint else "")
-(out_dir / "sprites.json").write_text(json.dumps({"aref": A_REF, "license": "CC0 1.0, Kenney Furniture Kit (kenney.nl)", "bases": meta}, separators=(",", ":")))
+for base in sorted(MAP):
+    f = meta_dir / f"{base}.json"
+    if f.exists(): meta[base] = json.loads(f.read_text())
+    elif base in old["bases"]:
+        e = dict(old["bases"][base]); e.setdefault("h", MAP[base][1]); meta[base] = e
+sprites_json.write_text(json.dumps({"aref": A_REF, "license": "CC0 1.0, Kenney game assets (kenney.nl): Furniture, Nature, Food, Holiday, Cube Pets, Mini Arcade, Mini Market, Fantasy Town, Graveyard, Survival kits", "bases": meta}, separators=(",", ":")))
 print(len(meta), "bases")

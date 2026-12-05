@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
  * Pieces that come in many colours (sofas, beds, rugs...) are rendered grey and multiplied by the item's colour.
  */
 object HouseSprites {
-    private class Entry(val tint: Boolean, val rot: Map<Int, IntArray>)
+    private class Entry(val tint: Boolean, val rot: Map<Int, IntArray>, val h: Float)
 
     private var entries: Map<String, Entry> = emptyMap()
     private var aref = 96f
@@ -46,13 +46,16 @@ object HouseSprites {
                     val a = r.getJSONArray(rk)
                     rot[rk.toInt()] = intArrayOf(a.getInt(0), a.getInt(1), a.getInt(2), a.getInt(3))
                 }
-                m[k] = Entry(o.optBoolean("tint"), rot)
+                m[k] = Entry(o.optBoolean("tint"), rot, o.optDouble("h", 0.0).toFloat())
             }
             entries = m
         }
     }
 
     fun has(base: String) = entries.containsKey(base)
+
+    /** Height in cells of the model drawn for this base (for tapping and the shop picture), or null when it has no picture. */
+    fun height(base: String): Float? = entries[base]?.h?.takeIf { it > 0f }
 
     private fun bitmap(base: String, rot: Int): ImageBitmap? = cache.getOrPut("${base}_$rot") {
         runCatching {
