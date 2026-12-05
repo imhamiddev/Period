@@ -55,6 +55,42 @@ class HouseCatalogTest {
     }
 
     @Test
+    fun `merge migration prices match the catalog`() {
+        val sql = module("../supabase/migrations_015_house_merge.sql").readText()
+        val rows = Regex("""\('([a-z0-9_]+)', (\d+), '([a-z]+)'\)""").findAll(sql).associate { it.groupValues[1] to (it.groupValues[2].toInt() to it.groupValues[3]) }
+        catalog.items.forEach {
+            assertEquals("${it.id}: run python3 supabase/gen_house_sql.py", it.price to it.kind, rows[it.id])
+        }
+        assertTrue("land price in the sql", sql.contains("price := ${catalog.world.plotBase} + ${catalog.world.plotStep} * greatest(cnt - 1, 0)"))
+        assertTrue("merge price in the sql", sql.contains("coins - ${catalog.world.mergePrice}"))
+    }
+
+    @Test
+    fun `the game is hard - nothing is cheap`() {
+        // nothing but the free styles costs less than 30, a room at least 400 and land is expensive
+        catalog.items.filter { it.price > 0 }.forEach { assertTrue("${it.id}: ${it.price}", it.price >= 30) }
+        catalog.rooms.forEach { assertTrue("${it.id}: ${it.price}", it.price >= 400) }
+        assertTrue(catalog.world.plotBase >= 400)
+        assertTrue(catalog.world.mergePrice >= 300)
+    }
+
+    @Test
+    fun `every sprite listed has its four pictures and its base exists in the catalog`() {
+        val root = Json.parseToJsonElement(module("src/main/assets/house/sprites/sprites.json").readText()).jsonObject
+        val bases = root.getValue("bases").jsonObject
+        val catBases = Json.parseToJsonElement(module("src/main/assets/house/catalog.json").readText()).jsonObject
+            .getValue("items").jsonArray.mapNotNull { it.jsonObject["b"]?.jsonPrimitive?.content }.toSet()
+        assertTrue(bases.isNotEmpty())
+        bases.forEach { (b, e) ->
+            assertTrue("$b is not a base of the catalog", b in catBases)
+            e.jsonObject.getValue("r").jsonObject.keys.forEach { r ->
+                assertTrue("$b $r: picture missing", module("src/main/assets/house/sprites/${b}_$r.png").exists())
+            }
+            assertEquals("$b: four rotations", 4, e.jsonObject.getValue("r").jsonObject.size)
+        }
+    }
+
+    @Test
     fun `room types point at free styles that exist`() {
         val need = setOf("hall", "room", "bedroom", "bath", "toilet", "kitchen")
         assertTrue("missing room types", catalog.rooms.map { it.id }.containsAll(need))

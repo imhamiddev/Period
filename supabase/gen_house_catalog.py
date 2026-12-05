@@ -795,7 +795,19 @@ rooms = [
     {"id": "gym", "name": "باشگاه", "price": 250, "wall": "wall_soft_green", "floor": "floor_light_stone", "icon": "🏋️", "blurb": "تردمیل و وزنه"},
     {"id": "entrance", "name": "ورودی", "price": 150, "wall": "wall_soft_peach", "floor": "floor_light_stone", "icon": "🚪", "blurb": "جاکفشی و جالباسی"},
 ]
-world = {"plot_base": 80, "plot_step": 20}
+# v2.19.0: the game should be hard, so everything costs a lot more. Free pieces (price 0) stay free.
+PRICE_X_ITEMS = 3      # shop pieces, paints, floors
+PRICE_X_ROOMS = 4      # building a room on a plot
+world = {"plot_base": 400, "plot_step": 150, "merge_price": 300}   # land: second plot 400, then +150 for every plot you own
+
+
+def _round5(v): return int(round(v / 5.0)) * 5
+
+
+for _it in items:
+    if _it["price"] > 0: _it["price"] = _round5(_it["price"] * PRICE_X_ITEMS)
+for _r in rooms:
+    _r["price"] = _round5(_r["price"] * PRICE_X_ROOMS)
 
 NAMED = {"gold": "#f4c76a", "gray": "#b0bec5"}
 def fix(v):

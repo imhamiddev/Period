@@ -2,6 +2,7 @@ package dev.imhamid.period.house
 
 import dev.imhamid.period.data.HousePlan
 import dev.imhamid.period.data.HouseWorld
+import dev.imhamid.period.data.RoomState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -63,15 +64,62 @@ class HouseWorldTest {
     }
 
     @Test
-    fun `only outer walls take pieces, partitions between plots do not`() {
+    fun `walls between rooms are full walls that take pieces, bare land has no wall`() {
         assertTrue(four.hasOuterWall(0, 0, 0) && four.hasOuterWall(0, 0, 1))
         assertTrue(four.hasPartition(0, 1, 0) && four.hasOuterWall(0, 1, 1))
         assertTrue("an inner room has no outer wall", four.hasPartition(1, 1, 0) && four.hasPartition(1, 1, 1))
-        assertFalse("bare land has no wall", four.hasOuterWall(1, 0, 0))
+        assertTrue(four.hasWall(0, 1, 0) && four.hasWall(1, 1, 1))
+        assertFalse("bare land has no wall", four.hasWall(1, 0, 0))
         assertTrue(four.hasFence(1, 0, 0))
         assertFalse(four.hasFence(1, 0, 1))
-        assertNull(HouseWorld.wallSpotFor(four, 3.5, 8.0, 0, 1))
+        // the wall between hall (0,0) and bedroom (0,1) hangs pieces on the bedroom side
+        assertEquals(0 to 1, HouseWorld.wallSpotFor(four, 3.5, 8.0, 0, 1)?.let { it.c to it.r })
         assertEquals(0 to 1, HouseWorld.wallSpotFor(four, 0.0, 11.5, 90, 1)?.let { it.c to it.r })
+        assertNull("no wall in front of bare land", HouseWorld.wallSpotFor(four, 11.5, 0.0, 0, 1))
+    }
+
+    @Test
+    fun `merged plots lose the wall between them`() {
+        val merged = HousePlan(mapOf("0,0" to "hall", "0,1" to "bedroom"), setOf("0,1,0"))
+        assertTrue(merged.joined(0, 1, 0))
+        assertFalse(merged.hasPartition(0, 1, 0))
+        assertFalse(merged.hasWall(0, 1, 0))
+        assertNull(HouseWorld.wallSpotFor(merged, 3.5, 8.0, 0, 1))
+        // a bed may now lie across the seam, but not out of the merged space
+        assertTrue(HouseWorld.fitsInPlot(merged, 2.0, 6.0, 2.0, 3.0))
+        assertFalse(HouseWorld.fitsInPlot(four, 2.0, 6.0, 2.0, 3.0))
+        assertFalse(HouseWorld.fitsInPlot(merged, 7.0, 6.0, 2.0, 3.0))
+    }
+
+    @Test
+    fun `a piece across four merged plots needs every seam merged`() {
+        val types = mapOf("0,0" to "hall", "1,0" to "hall", "0,1" to "hall", "1,1" to "hall")
+        val some = HousePlan(types, setOf("1,0,1", "0,1,0"))
+        assertFalse("the seam between (1,0) and (1,1) is still a wall", HouseWorld.fitsInPlot(some, 7.0, 7.0, 2.0, 2.0))
+        val all = HousePlan(types, setOf("1,0,1", "0,1,0", "1,1,0", "1,1,1"))
+        assertTrue(HouseWorld.fitsInPlot(all, 7.0, 7.0, 2.0, 2.0))
+    }
+
+    @Test
+    fun `only rooms merge with rooms and land with land`() {
+        assertTrue(four.canMerge(0, 1, 0))        // hall - bedroom
+        assertFalse(four.canMerge(1, 1, 0))       // kitchen - bare land
+        assertFalse(four.canMerge(0, 0, 0))       // nothing behind the hall
+        assertEquals(setOf(Triple(0, 1, 0)), four.mergeOptions(0, 0).map { Triple(it.c, it.r, it.side) }.toSet())
+        assertEquals(setOf(Triple(1, 1, 1)), four.mergeOptions(1, 1).map { Triple(it.c, it.r, it.side) }.toSet())
+    }
+
+    @Test
+    fun `the plan reads the merge flags the server sends`() {
+        val rooms = mapOf(
+            "0,0" to RoomState("hall"),
+            "0,1" to RoomState("bedroom", mn = true),
+            "1,1" to RoomState("kitchen", mw = true),
+        )
+        val plan = HousePlan.of(rooms)
+        assertTrue(plan.joined(0, 1, 0))
+        assertTrue(plan.joined(1, 1, 1))
+        assertFalse(plan.joined(0, 1, 1))
     }
 
     @Test

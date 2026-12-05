@@ -41,8 +41,10 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import dev.imhamid.period.data.HouseItem
 import dev.imhamid.period.data.HouseWorld
 import dev.imhamid.period.data.RoomType
+import dev.imhamid.period.data.WallSpot
 import dev.imhamid.period.data.HouseState
 import dev.imhamid.period.data.daily
 import dev.imhamid.period.data.missions
@@ -70,7 +73,7 @@ import kotlinx.coroutines.delay
 
 private val CoinGold = Color(0xFFFFB300)
 
-private enum class HousePanel { None, Shop, Bag, Build, Missions }
+private enum class HousePanel { None, Shop, Bag, Build, Missions, Settings }
 
 /** Buttons talk to the native scene. */
 private class HouseController(vm: AppVM) {
@@ -85,7 +88,7 @@ private class HouseController(vm: AppVM) {
 fun HouseTab(vm: AppVM) {
     val st = vm.house
     val ctx = LocalContext.current
-    val ctl = remember { HouseLooks.load(ctx); HouseController(vm) }
+    val ctl = remember { HouseLooks.load(ctx); HouseSprites.load(ctx); HouseController(vm).also { it.scene.lowWalls = HousePrefs.lowWalls(ctx) } }
     var panel by remember { mutableStateOf(HousePanel.None) }
 
     LaunchedEffect(Unit) {
@@ -141,6 +144,7 @@ fun HouseTab(vm: AppVM) {
                         MapButton(Icons.Rounded.Add, "بزرگ‌نمایی") { sc.zoomBy(1.4f) }
                         MapButton(Icons.Rounded.Remove, "کوچک‌نمایی") { sc.zoomBy(1f / 1.4f) }
                         MapButton(Icons.Rounded.CenterFocusStrong, "همه‌ی خونه") { sc.fitAll() }
+                        MapButton(Icons.Rounded.Settings, "تنظیمات خونه") { panel = HousePanel.Settings }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -158,6 +162,7 @@ fun HouseTab(vm: AppVM) {
                                     HousePanel.Bag -> BagPanel(vm, st, ctl) { panel = HousePanel.None }
                                     HousePanel.Build -> BuildPanel(vm, st, ctl) { panel = HousePanel.None }
                                     HousePanel.Missions -> MissionsPanel(st, vm.snap?.me?.role == "her") { panel = HousePanel.None }
+                                    HousePanel.Settings -> SettingsPanel(ctl) { panel = HousePanel.None }
                                     HousePanel.None -> {}
                                 }
                             }
@@ -403,6 +408,36 @@ private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
+private fun ColumnScope.SettingsPanel(ctl: HouseController, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val s = ctl.scene
+    PanelHeader("تنظیمات خونه", onClose)
+    Spacer(Modifier.height(10.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(C.Paper).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Txt("دیوارهای بین اتاق‌ها کوتاه باشه", 15.sp, FontWeight.Bold)
+            Txt(
+                "دیوار بین اتاق‌های چسبیده معمولاً کامل و بلنده. با کوتاه‌کردنش داخل اتاق پشتی رو راحت‌تر می‌بینی. تا وقتی کوتاهه، وسایل آویزون به اون دیوارها دیده نمی‌شن (چیزی پاک نمی‌شه).",
+                12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = s.lowWalls, onCheckedChange = { s.lowWalls = it; HousePrefs.setLowWalls(ctx, it) })
+    }
+}
+
+private fun sideName(from: Pair<Int, Int>, to: Pair<Int, Int>): String = when ((to.first - from.first) to (to.second - from.second)) {
+    0 to -1 -> "بالا-راست"
+    -1 to 0 -> "بالا-چپ"
+    0 to 1 -> "پایین-چپ"
+    1 to 0 -> "پایین-راست"
+    else -> ""
+}
+
+@Composable
 private fun ColumnScope.BuildPanel(vm: AppVM, st: HouseState, ctl: HouseController, onClose: () -> Unit) {
     val s = ctl.scene
     val cat = vm.houseCatalog
@@ -476,6 +511,52 @@ private fun ColumnScope.BuildPanel(vm: AppVM, st: HouseState, ctl: HouseControll
                     Txt(t.blurb, 11.sp, color = C.Muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
                     Spacer(Modifier.height(6.dp))
                     if (here) Txt("همینه", 12.sp, FontWeight.Bold, C.Green) else Price(t.price, !afford)
+                }
+            }
+        }
+        if (land == null && key != null && cur != null) {
+            val here = HouseWorld.parse(key)
+            val opts = here?.let { (c, r) -> s.plan.mergeOptions(c, r) }.orEmpty()
+            if (here != null && opts.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        Txt("یکی‌کردن با همسایه‌ها", 15.sp, FontWeight.Bold)
+                        Txt(
+                            "اتاق با اتاق و زمین با زمین؛ دیوار بینشون برداشته می‌شه و یه فضای بزرگ‌تر می‌شه که وسایل بزرگ هم می‌تونن رو مرزش بایستن. جداکردن رایگانه.",
+                            12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                items(opts, key = { "m${it.c},${it.r},${it.side}" }, span = { GridItemSpan(maxLineSpan) }) { o ->
+                    val otherKey = HouseWorld.key(o.other.first, o.other.second)
+                    val otherName = s.rooms[otherKey]?.t?.let { t -> if (t == HouseWorld.YARD) "🌿 حیاط" else cat.room(t)?.let { it.icon + " " + it.name } } ?: "اتاق"
+                    val price = cat.world.mergePrice
+                    val afford = st.coins >= price
+                    val spot = WallSpot(o.c, o.r, o.side)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (o.merged) C.PinkSoft else C.Paper).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Txt(otherName, 14.sp, FontWeight.Bold, maxLines = 1)
+                            Txt(sideName(here, o.other) + if (o.merged) " · یکی شدن" else "", 11.sp, color = C.Muted)
+                        }
+                        if (!o.merged) Price(price, !afford)
+                        Box(
+                            Modifier.padding(start = 10.dp).clip(RoundedCornerShape(20.dp))
+                                .background(if (o.merged || afford) C.Pink else C.SurfaceAlt)
+                                .pressable {
+                                    val room = HouseWorld.key(o.c, o.r)
+                                    when {
+                                        o.merged && s.straddles(spot) -> vm.toast("یه وسیله رو مرز این دو فضا ایستاده؛ اول جابه‌جاش کن")
+                                        o.merged -> vm.houseMerge(room, o.side, false)
+                                        s.hasWallPiecesOn(spot) -> vm.toast("اول وسایل آویزون به دیوار بینشون (پنجره، قاب…) رو بردار")
+                                        !afford -> vm.toast("سکه‌ات کافی نیست؛ از «سکه» کمک بگیر")
+                                        else -> vm.houseMerge(room, o.side, true)
+                                    }
+                                }.padding(horizontal = 18.dp, vertical = 8.dp),
+                        ) { Txt(if (o.merged) "جدا کن" else "یکی کن", 13.sp, FontWeight.Bold, if (o.merged || afford) Color.White else C.Muted) }
+                    }
                 }
             }
         }

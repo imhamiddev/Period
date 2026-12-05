@@ -119,6 +119,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun houseRemove(uid: String) = houseCall { this.houseRemove(uid) }
     fun housePlotBuy(room: String, onOk: () -> Unit = {}) = houseCall(onOk = { onOk() }) { this.housePlotBuy(room) }
     fun houseBuild(room: String, type: String, onOk: () -> Unit = {}) = houseCall(onOk = { onOk() }) { this.houseBuild(room, type) }
+    fun houseMerge(room: String, side: Int, on: Boolean, onOk: () -> Unit = {}) = houseCall(onOk = { onOk() }) { this.houseMerge(room, side, on) }
     fun houseThemeRoom(room: String, id: String) = houseCall { this.houseThemeRoom(room, id) }
     private var decorDay: LocalDate? = null
     fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) {

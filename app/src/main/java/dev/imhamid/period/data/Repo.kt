@@ -321,6 +321,8 @@ class Repo(private val store: SessionStore) {
     // ---- bigger home (supabase/migrations_014_house_world.sql)
     suspend fun housePlotBuy(room: String) = houseRpc("home_plot_buy") { put("p_room", room) }
     suspend fun houseBuild(room: String, type: String) = houseRpc("home_room_build") { put("p_room", room); put("p_type", type) }
+    /** Merge (on = true, costs coins) or split (free) the wall of plot [room] on [side] (0 = back, 1 = left). migrations_015_house_merge.sql */
+    suspend fun houseMerge(room: String, side: Int, on: Boolean) = houseRpc("home_merge") { put("p_room", room); put("p_side", side); put("p_on", on) }
     suspend fun houseThemeRoom(room: String, item: String) = houseRpc("home_theme_room") { put("p_room", room); put("p_item", item) }
     suspend fun housePut(uid: String, item: String, x: Double, z: Double, r: Int) = houseRpc("home_put") {
         put("p_uid", uid); put("p_item", item); put("p_x", x); put("p_z", z); put("p_r", r)
