@@ -178,6 +178,7 @@ internal fun ellipse(P: Proj, cx: Float, cz: Float, rx: Float, rz: Float, h: Flo
     }
 
 internal fun DrawScope.floorThing(P: Proj, b: String, kind: String, c: Color?, c2: Color?, w: Float, d: Float, cx: Float, cz: Float, bad: Boolean, r: Int = 0) {
+    if (HouseSprites.draw(this, P, b, c, cx, cz, bad, r)) return
     furniture(P, b, kind, c, c2, w, d, cx, cz, r, bad)
 }
 
@@ -249,6 +250,13 @@ private fun DrawScope.popped(pivot: Offset, s: Float, block: DrawScope.() -> Uni
     if (s >= 0.999f) block() else scale(s, pivot) { block() }
 }
 
+/** View settings of the home that live on the phone only. */
+object HousePrefs {
+    private fun sp(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences("house_view", android.content.Context.MODE_PRIVATE)
+    fun lowWalls(ctx: android.content.Context): Boolean = sp(ctx).getBoolean("low_walls", false)
+    fun setLowWalls(ctx: android.content.Context, v: Boolean) { sp(ctx).edit().putBoolean("low_walls", v).apply() }
+}
+
 class HouseSceneState(private val vm: AppVM) {
     private val cat: Map<String, HouseItem> = vm.houseCatalog.items.associateBy { it.id }
     private val world = vm.houseCatalog.world
@@ -269,6 +277,8 @@ class HouseSceneState(private val vm: AppVM) {
     var coins by mutableIntStateOf(0)
     /** The build panel is open: keep the selected plot outlined. */
     var keepSel by mutableStateOf(false)
+    /** View setting (house settings): the walls between rooms are knee-high so you can see into the room behind. */
+    var lowWalls by mutableStateOf(false)
     var zoom by mutableFloatStateOf(1f)
     var panX by mutableFloatStateOf(0f)
     var panY by mutableFloatStateOf(0f)
@@ -393,7 +403,7 @@ class HouseSceneState(private val vm: AppVM) {
         legacy = st.rooms.isEmpty()
         val rs = if (legacy) mapOf(HouseWorld.key(0, 0) to RoomState("hall", st.theme["wall"], st.theme["floor"])) else st.rooms
         rooms = rs
-        plan = HousePlan(rs.mapValues { it.value.t })
+        plan = HousePlan.of(rs)
         coins = st.coins
         landPrice = HouseWorld.plotPrice(rs.size, world.plotBase, world.plotStep)
         selRoom = selRoom?.takeIf { it in rs } ?: HouseWorld.key(0, 0).takeIf { it in rs } ?: rs.keys.firstOrNull()
@@ -423,9 +433,42 @@ class HouseSceneState(private val vm: AppVM) {
     private fun overlap(a0: Double, aw: Double, b0: Double, bw: Double) = a0 < b0 + bw - 1e-6 && b0 < a0 + aw - 1e-6
     private fun rnd(v: Double) = floor(v + 0.5)
 
+    /** Can pieces hang on this wall right now? Walls between rooms stop counting while they are shown low. */
+    private fun wallUsable(spot: WallSpot) = plan.hasOuterWall(spot.c, spot.r, spot.side) || (!lowWalls && plan.hasPartition(spot.c, spot.r, spot.side))
+
+    private fun wallSpotOf(pl: Placed): WallSpot {
+        val n = HouseWorld.PLOT
+        return if (pl.r == 0) WallSpot(floor(pl.x / n + 1e-9).toInt(), Math.rint(pl.z / n).toInt(), 0)
+        else WallSpot(Math.rint(pl.x / n).toInt(), floor(pl.z / n + 1e-9).toInt(), 1)
+    }
+
+    /** Is something hanging on this wall? (Merging the wall away would leave it floating.) */
+    fun hasWallPiecesOn(spot: WallSpot): Boolean = items.values.any { cat[it.i]?.kind == "wall" && wallSpotOf(it) == spot }
+
+    /** Does a piece stand across this wall, half on each side? (Only merged plots allow that, so they cannot be split.) */
+    fun straddles(spot: WallSpot): Boolean {
+        val n = HouseWorld.PLOT.toDouble(); val line = spot.line().toDouble(); val e = 1e-6
+        for (pl in items.values) {
+            val it = cat[pl.i] ?: continue
+            if (it.kind == "wall") continue
+            val (dw, dd) = dims(it, pl.r)
+            val ox = pl.x - dw / 2; val oz = pl.z - dd / 2
+            if (spot.side == 0) {
+                if (oz < line - e && oz + dd > line + e && ox < (spot.c + 1) * n - e && ox + dw > spot.c * n + e) return true
+            } else {
+                if (ox < line - e && ox + dw > line + e && oz < (spot.r + 1) * n - e && oz + dd > spot.r * n + e) return true
+            }
+        }
+        return false
+    }
+
+    /** Is a wall piece standing where there is a wall to see? (A merged wall, or a low one, hides the pieces on it.) */
+    private fun wallPieceShown(pl: Placed): Boolean = wallUsable(wallSpotOf(pl))
+
     fun canPlace(e: HouseItem, x: Double, z: Double, r: Int, ign: String?): Boolean {
         if (e.kind == "wall") {
-            if (HouseWorld.wallSpotFor(plan, x, z, r, e.w) == null) return false
+            val spot0 = HouseWorld.wallSpotFor(plan, x, z, r, e.w) ?: return false
+            if (!wallUsable(spot0)) return false
             val back = r == 0
             val a0 = (if (back) x else z) - e.w / 2.0
             for ((uid, it) in items) {
@@ -465,8 +508,8 @@ class HouseSceneState(private val vm: AppVM) {
         for ((c, r) in plotOrder()) {
             if (e.kind == "wall") {
                 for (side in 0..1) {
-                    if (!plan.hasOuterWall(c, r, side)) continue
                     val spot = WallSpot(c, r, side)
+                    if (!wallUsable(spot)) continue
                     for (a in 0..(n - e.w)) {
                         val center = spot.start() + a + e.w / 2.0
                         val pl = if (side == 0) Placed(e.id, center, spot.line().toDouble(), 0) else Placed(e.id, spot.line().toDouble(), center, 90)
@@ -565,7 +608,7 @@ class HouseSceneState(private val vm: AppVM) {
         }
         for ((u, pl) in items) {
             val e = cat[pl.i] ?: continue
-            if (e.kind != "wall") continue
+            if (e.kind != "wall" || !wallPieceShown(pl)) continue
             val Pw = wallP(P, pl)
             val along = (if (pl.r == 0) pl.x else pl.z).toFloat()
             val y = yOf(e.id); val wh = wallHeightOf(HouseLooks.of(e.id)?.b ?: "")
@@ -612,7 +655,7 @@ class HouseSceneState(private val vm: AppVM) {
             // the wall whose would-be spot is nearest to the finger
             var best: Placed? = null
             var bestD = Float.MAX_VALUE
-            for (spot in plan.outerWalls()) {
+            for (spot in plan.outerWalls().filter { wallUsable(it) }) {
                 val along: Float = if (spot.side == 0) (p.x - P.ox) / P.a + spot.line() else spot.line() - (p.x - P.ox) / P.a
                 val a0 = max(spot.start().toDouble(), min((spot.start() + HouseWorld.PLOT - e.w).toDouble(), rnd(along - e.w / 2.0)))
                 val c = a0 + e.w / 2.0
@@ -633,8 +676,10 @@ class HouseSceneState(private val vm: AppVM) {
             var oz = rnd(fz - dg.gz - dd / 2.0)
             val (pc, pr) = HouseWorld.plotOf(ox + dw / 2.0, oz + dd / 2.0)
             if (plan.owns(pc, pr)) {
-                // snap inside the room under the finger
-                ox = max(pc * n, min((pc + 1) * n - dw, ox)); oz = max(pr * n, min((pr + 1) * n - dd, oz))
+                // snap inside the room under the finger (a piece may sit across the seam of merged plots)
+                if (!HouseWorld.fitsInPlot(plan, ox, oz, dw, dd)) {
+                    ox = max(pc * n, min((pc + 1) * n - dw, ox)); oz = max(pr * n, min((pr + 1) * n - dd, oz))
+                }
             } else {
                 ox = max(0.0, min(HouseWorld.CELLS - dw, ox)); oz = max(0.0, min(HouseWorld.CELLS - dd, oz))
             }
@@ -745,7 +790,7 @@ class HouseSceneState(private val vm: AppVM) {
             }
 
             fun drawPlotItems(list: List<Pair<String, Placed>>) {
-                for ((u, pl) in list) if (cat[pl.i]?.kind == "wall") drawWallPiece(u, pl)
+                for ((u, pl) in list) if (cat[pl.i]?.kind == "wall" && wallPieceShown(pl)) drawWallPiece(u, pl)
                 val rest = list.filter { cat[it.second.i]?.kind != "wall" }
                     .sortedWith(compareBy<Pair<String, Placed>>({ if (cat[it.second.i]?.kind == "rug") 0 else 1 }, { it.second.x + it.second.z }))
                 for ((u, pl) in rest) drawPiece(u, pl)
@@ -762,7 +807,7 @@ class HouseSceneState(private val vm: AppVM) {
                 val age = time - born0
                 val ps = if (age in 0f..0.6f) 0.86f + 0.14f * easeOutBack(age / 0.6f) else 1f
                 popped(P.p((c + 0.5f) * HouseWorld.PLOT, (r + 0.5f) * HouseWorld.PLOT), ps) {
-                    if (plan.indoor(c, r)) drawRoomBase(Q, plan, c, r, rs?.wall?.let { HouseLooks.of(it) }, rs?.floor?.let { HouseLooks.of(it) }) else drawYardBase(Q, plan, c, r)
+                    if (plan.indoor(c, r)) drawRoomBase(Q, plan, c, r, rs?.wall?.let { HouseLooks.of(it) }, rs?.floor?.let { HouseLooks.of(it) }, lowWalls) else drawYardBase(Q, plan, c, r)
                     byPlot[key]?.let { drawPlotItems(it) }
                     if (plan.indoor(c, r) && idx <= 9) drawSparkles(Q, c * 5 + r)
                 }

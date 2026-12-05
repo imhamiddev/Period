@@ -94,6 +94,7 @@ object Api {
         m.contains("plot_taken") -> "این زمین قبلاً خریده شده"
         m.contains("plot_far") -> "زمین باید کنار خونه‌ت باشه"
         m.contains("plot_not_empty") -> "اول وسایل این اتاق رو جمع کن"
+        m.contains("home_merge") && (m.contains("PGRST202") || m.contains("Could not find")) -> "ادغام هنوز آماده نیست؛ فایل migrations_015_house_merge.sql رو یک بار توی Supabase اجرا کن"
         m.contains("bad_room") || m.contains("bad_type") -> "این اتاق یا نوع اتاق معتبر نیست"
         m.contains("no_land") -> "اول این زمین رو بخر"
         m.contains("schema cache", true) || m.contains("Could not find the table", true) ->
