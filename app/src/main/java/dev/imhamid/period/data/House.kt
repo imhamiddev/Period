@@ -32,7 +32,12 @@ data class RoomType(val id: String, val name: String, val price: Int = 0, val wa
 
 /** Land price: [plotBase] for the second plot, then [plotStep] more for each plot you already own. */
 @Serializable
-data class WorldCfg(@SerialName("plot_base") val plotBase: Int = 80, @SerialName("plot_step") val plotStep: Int = 20)
+data class WorldCfg(
+    @SerialName("plot_base") val plotBase: Int = 400,
+    @SerialName("plot_step") val plotStep: Int = 150,
+    /** What it costs to merge two neighbouring plots into one (splitting them again is free). */
+    @SerialName("merge_price") val mergePrice: Int = 300,
+)
 
 @Serializable
 data class HouseCatalog(
@@ -45,9 +50,13 @@ data class HouseCatalog(
     fun room(id: String): RoomType? = rooms.firstOrNull { it.id == id }
 }
 
-/** One plot of the home: its kind (`yard` = bare land, anything else = a built room) and its own wall / floor. */
+/**
+ * One plot of the home: its kind (`yard` = bare land, anything else = a built room) and its own wall / floor.
+ * [mn] / [mw]: the wall towards the plot behind it (c, r-1) / on its left (c-1, r) is gone, the two plots are one space
+ * (supabase/migrations_015_house_merge.sql).
+ */
 @Serializable
-data class RoomState(val t: String = "yard", val wall: String? = null, val floor: String? = null)
+data class RoomState(val t: String = "yard", val wall: String? = null, val floor: String? = null, val mn: Boolean = false, val mw: Boolean = false)
 
 /** A piece standing in the room: item id, centre of its footprint (cells) and rotation. */
 @Serializable
