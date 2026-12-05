@@ -116,7 +116,7 @@ internal fun heightOf(b: String): Float = when (b) {
     "floor_lamp" -> 1.7f; "fridge" -> 1.9f; "nightstand" -> 0.65f; "plant_big" -> 1.4f; "plant_small" -> 0.6f
     "cat" -> 0.45f; "tv_stand" -> 1.0f; "wardrobe" -> 2.1f; "aquarium" -> 1.0f; "chair_wood" -> 0.65f
     "gift_box" -> 0.5f; "teddy" -> 0.6f
-    else -> HouseRecipes.floorOf(b)?.h ?: 0.7f
+    else -> HouseSprites.height(b) ?: HouseRecipes.floorOf(b)?.h ?: 0.7f
 }
 
 private fun isDeco(b: String) = b == "plant_big" || b == "plant_small" || b == "floor_lamp" || b == "cat" || b == "teddy" || b == "gift_box" || HouseRecipes.floorOf(b)?.small == true
@@ -274,6 +274,9 @@ class HouseSceneState(private val vm: AppVM) {
     /** A buyable plot the user tapped (the build panel opens for it). */
     var landSel by mutableStateOf<String?>(null)
     var landPrice by mutableIntStateOf(0)
+    /** Manual merge: while on, a tap on a built plot or land picks / drops it; the bar at the bottom merges or splits the picked ones. */
+    var mergeMode by mutableStateOf(false)
+    var mergePick by mutableStateOf<Set<String>>(emptySet())
     var coins by mutableIntStateOf(0)
     /** The build panel is open: keep the selected plot outlined. */
     var keepSel by mutableStateOf(false)
@@ -408,6 +411,7 @@ class HouseSceneState(private val vm: AppVM) {
         landPrice = HouseWorld.plotPrice(rs.size, world.plotBase, world.plotStep)
         selRoom = selRoom?.takeIf { it in rs } ?: HouseWorld.key(0, 0).takeIf { it in rs } ?: rs.keys.firstOrNull()
         landSel = landSel?.takeIf { it !in rs }
+        mergePick = mergePick.filter { it in rs }.toSet()
         if (!seeded) {
             // what is already there when the home opens does not pop in
             for (u in items.keys) born[u] = -10f
@@ -629,7 +633,7 @@ class HouseSceneState(private val vm: AppVM) {
 
     fun down(p: Offset) {
         val P = proj()
-        val u = hit(P, p)
+        val u = if (mergeMode) null else hit(P, p)   // while picking plots to merge, a piece never catches the finger
         if (u == null) { downOnEmpty = true; return }
         downOnEmpty = false
         select(u)
@@ -704,6 +708,13 @@ class HouseSceneState(private val vm: AppVM) {
 
     /** A tap on an empty spot: pick a room or a buyable plot; a double tap zooms. */
     private fun tap(p: Offset) {
+        if (mergeMode) {
+            val (mx, mz) = proj().floorAt(p.x, p.y)
+            val (mc, mr) = HouseWorld.plotOf(mx.toDouble(), mz.toDouble())
+            val mk = HouseWorld.key(mc, mr)
+            if (plan.owns(mc, mr)) mergePick = if (mk in mergePick) mergePick - mk else mergePick + mk
+            return
+        }
         val now = System.currentTimeMillis()
         val dbl = now - lastTapT < 320 && (p - lastTapP).getDistance() < 70f
         lastTapT = now; lastTapP = p
@@ -815,7 +826,15 @@ class HouseSceneState(private val vm: AppVM) {
             if (orphans.isNotEmpty()) drawPlotItems(orphans)
 
             // selected plot outline + name
-            val sk = if (landSel != null) landSel else if (keepSel || nowMs - selPing < 2600) selRoom else null
+            if (mergeMode) {
+                var n = 0
+                for (k in mergePick) {
+                    val (c, r) = HouseWorld.parse(k) ?: continue
+                    n++
+                    if (plotVisible(P, c, r)) drawPlotSelection(P, c, r, Fa.n(n) + " · " + roomName(rooms[k]?.t), 1f)
+                }
+            }
+            val sk = if (mergeMode) null else if (landSel != null) landSel else if (keepSel || nowMs - selPing < 2600) selRoom else null
             if (sk != null) {
                 val (c, r) = HouseWorld.parse(sk) ?: (0 to 0)
                 val fadeIn = ((nowMs - selPing) / 220f).coerceIn(0f, 1f)

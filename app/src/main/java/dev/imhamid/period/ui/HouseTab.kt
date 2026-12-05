@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,15 +27,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Inventory2
@@ -51,25 +52,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.imhamid.period.data.HouseItem
 import dev.imhamid.period.data.HouseWorld
+import dev.imhamid.period.data.MergeOption
 import dev.imhamid.period.data.RoomType
 import dev.imhamid.period.data.WallSpot
 import dev.imhamid.period.data.HouseState
 import dev.imhamid.period.data.daily
 import dev.imhamid.period.data.missions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val CoinGold = Color(0xFFFFB300)
 
@@ -105,7 +112,9 @@ fun HouseTab(vm: AppVM) {
         ctl.scene.keepSel = panel == HousePanel.Build
         if (panel != HousePanel.Build) ctl.scene.landSel = null
     }
-    DisposableEffect(Unit) { onDispose { vm.houseSel = null } }
+    // opening any panel ends the manual merge pick
+    LaunchedEffect(panel) { if (panel != HousePanel.None) ctl.scene.mergeMode = false }
+    DisposableEffect(Unit) { onDispose { vm.houseSel = null; ctl.scene.mergeMode = false; ctl.scene.mergePick = emptySet() } }
 
     val shownCoins by animateIntAsState(st?.coins ?: 0, tween(700), label = "coins")
     val bg = if (C.dark) listOf(Color(0xFF2A1D26), Color(0xFF1B1B22)) else listOf(Color(0xFFFFEAF2), Color(0xFFFFF4E8))
@@ -141,8 +150,6 @@ fun HouseTab(vm: AppVM) {
                         }
                     }
                     Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MapButton(Icons.Rounded.Add, "بزرگ‌نمایی") { sc.zoomBy(1.4f) }
-                        MapButton(Icons.Rounded.Remove, "کوچک‌نمایی") { sc.zoomBy(1f / 1.4f) }
                         MapButton(Icons.Rounded.CenterFocusStrong, "همه‌ی خونه") { sc.fitAll() }
                         MapButton(Icons.Rounded.Settings, "تنظیمات خونه") { panel = HousePanel.Settings }
                     }
@@ -155,7 +162,7 @@ fun HouseTab(vm: AppVM) {
                             exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(150)),
                         ) {
                             Column(
-                                Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).padding(top = 14.dp),
+                                Modifier.fillMaxWidth().height(if (panel == HousePanel.Shop || panel == HousePanel.Bag) 440.dp else 330.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).padding(top = 14.dp),
                             ) {
                                 when (panel) {
                                     HousePanel.Shop -> ShopPanel(vm, st, ctl) { panel = HousePanel.None }
@@ -170,7 +177,8 @@ fun HouseTab(vm: AppVM) {
                     }
                     if (panel == HousePanel.None && st != null) {
                         val sel = vm.houseSel
-                        if (sel != null) SelectionBar(vm, ctl, vm.houseCatalog.item(sel.second)?.name ?: "")
+                        if (ctl.scene.mergeMode) MergeBar(vm, st, ctl)
+                        else if (sel != null) SelectionBar(vm, ctl, vm.houseCatalog.item(sel.second)?.name ?: "")
                         else ActionBar(onShop = { panel = HousePanel.Shop }, onBag = { panel = HousePanel.Bag }, onBuild = { panel = HousePanel.Build }, onMissions = { panel = HousePanel.Missions })
                     }
                     Spacer(Modifier.height(10.dp))
@@ -268,28 +276,134 @@ private fun Price(price: Int, dim: Boolean) {
     }
 }
 
+private sealed class ShopRow {
+    class Head(val title: String, val count: Int) : ShopRow()
+    class Entry(val item: HouseItem) : ShopRow()
+}
+
+/** Persian text for matching: one kind of ye / kaf, no half-spaces, no spaces. */
+private fun norm(s: String): String = s.lowercase().replace('ي', 'ی').replace('ك', 'ک').replace("\u200c", "").replace(" ", "")
+
+private fun searchTokens(q: String): List<String> = q.trim().split(' ', '\u200c').map { norm(it) }.filter { it.isNotEmpty() }
+
+private fun HouseItem.found(toks: List<String>, catName: String): Boolean {
+    val hay = norm(name + s + catName)
+    return toks.all { it in hay }
+}
+
+/** What the shop grid shows: a search across the whole shop (grouped by category), or one category cut into its sections, cheapest first. */
+private fun buildShopRows(items: List<HouseItem>, current: String, query: String, catNames: Map<String, String>): List<ShopRow> {
+    val out = ArrayList<ShopRow>()
+    val toks = searchTokens(query)
+    if (toks.isNotEmpty()) {
+        val hit = items.filter { it.found(toks, catNames[it.cat] ?: "") }
+        for ((cid, list) in hit.groupBy { it.cat }) {
+            out.add(ShopRow.Head(catNames[cid] ?: "", list.size))
+            list.sortedBy { it.price }.forEach { out.add(ShopRow.Entry(it)) }
+        }
+        return out
+    }
+    for ((sec, group) in items.filter { it.cat == current }.groupBy { it.s.ifBlank { "سایر" } }) {
+        out.add(ShopRow.Head(sec, group.size))
+        group.sortedBy { it.price }.forEach { out.add(ShopRow.Entry(it)) }
+    }
+    return out
+}
+
+@Composable
+private fun SearchBar(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(C.SurfaceAlt).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = C.Muted, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Txt(hint, 14.sp, color = C.Muted, maxLines = 1)
+            BasicTextField(
+                value = value, onValueChange = onValue, singleLine = true,
+                textStyle = TextStyle(fontFamily = Vazir, fontSize = 14.sp, color = C.Text, textDirection = TextDirection.Content),
+                cursorBrush = SolidColor(C.Pink), modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(Modifier.size(28.dp).clip(CircleShape).pressable(role = null) { onValue("") }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, "پاک کردن", tint = C.Muted, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionChip(text: String, onClick: () -> Unit) {
+    Txt(
+        text, 12.sp, FontWeight.Medium, C.Muted,
+        Modifier.clip(RoundedCornerShape(14.dp)).background(C.SurfaceAlt).pressable(role = null) { onClick() }.padding(horizontal = 10.dp, vertical = 5.dp),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun SectionHead(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, 14.sp, FontWeight.Bold, modifier = Modifier.weight(1f, fill = false), maxLines = 1)
+        Txt(Fa.n(count), 12.sp, color = C.Muted, modifier = Modifier.padding(start = 6.dp))
+        Box(Modifier.weight(1f).padding(start = 8.dp).height(1.dp).background(C.Line))
+    }
+}
+
 @Composable
 private fun ColumnScope.ShopPanel(vm: AppVM, st: HouseState, ctl: HouseController, onClose: () -> Unit) {
     val cat = vm.houseCatalog
     var current by remember { mutableStateOf(cat.cats.firstOrNull()?.id ?: "") }
+    var query by remember { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val catNames = remember(cat) { cat.cats.associate { it.id to it.name } }
+    val rows = remember(cat, current, query) { buildShopRows(cat.items, current, query, catNames) }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(current, query) { gridState.scrollToItem(0) }
     PanelHeader("فروشگاه", onClose)
-    Spacer(Modifier.height(10.dp))
-    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(cat.cats) { c -> FilterChip(c.name, current == c.id) { current = c.id } }
+    Spacer(Modifier.height(8.dp))
+    SearchBar(query, { query = it }, "جستجو در همه‌ی فروشگاه…", Modifier.padding(horizontal = 16.dp))
+    Spacer(Modifier.height(8.dp))
+    if (!searching) {
+        LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(cat.cats) { c -> FilterChip(c.name, current == c.id) { current = c.id } }
+        }
+        val heads = rows.withIndex().filter { it.value is ShopRow.Head }
+        if (heads.size > 1) {
+            Spacer(Modifier.height(6.dp))
+            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(heads, key = { it.index }) { h -> SectionChip((h.value as ShopRow.Head).title) { scope.launch { gridState.animateScrollToItem(h.index) } } }
+            }
+        }
     }
-    val styleCat = cat.items.firstOrNull { it.cat == current }?.isTheme == true
+    val styleCat = !searching && cat.items.firstOrNull { it.cat == current }?.isTheme == true
     if (styleCat) {
         val rn = cat.room(ctl.scene.rooms[ctl.scene.selRoom ?: ""]?.t ?: "")?.name ?: "حیاط"
         Txt("روی «$rn» اعمال می‌شه؛ اتاق دیگه‌ای می‌خوای، تو نقشه بهش بزن", 12.sp, color = C.Muted, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
     }
-    Spacer(Modifier.height(if (styleCat) 2.dp else 10.dp))
-    val list = cat.items.filter { it.cat == current }
+    Spacer(Modifier.height(4.dp))
     LazyVerticalGrid(
-        GridCells.Fixed(3), modifier = Modifier.weight(1f),
+        GridCells.Fixed(3), state = gridState, modifier = Modifier.weight(1f),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(list, key = { it.id }) { it2 -> ShopCard(vm, st, ctl, it2) }
+        if (rows.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Txt("چیزی پیدا نشد؛ یه اسم دیگه امتحان کن", 14.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+            }
+        }
+        items(
+            rows,
+            key = { if (it is ShopRow.Head) "h" + it.title else "i" + (it as ShopRow.Entry).item.id },
+            span = { if (it is ShopRow.Head) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+        ) { row ->
+            when (row) {
+                is ShopRow.Head -> SectionHead(row.title, row.count)
+                is ShopRow.Entry -> ShopCard(vm, st, ctl, row.item)
+            }
+        }
     }
 }
 
@@ -325,33 +439,46 @@ private fun ShopCard(vm: AppVM, st: HouseState, ctl: HouseController, item: Hous
 @Composable
 private fun ColumnScope.BagPanel(vm: AppVM, st: HouseState, ctl: HouseController, onClose: () -> Unit) {
     val cat = vm.houseCatalog
-    val spare = cat.items.filter { !it.isTheme && st.spare(it.id) > 0 }
-    val themes = cat.items.filter { it.isTheme && ((st.inventory[it.id] ?: 0) > 0 || it.price == 0) }
+    var query by remember { mutableStateOf("") }
+    val catNames = remember(cat) { cat.cats.associate { it.id to it.name } }
+    val toks = searchTokens(query)
+    val spareAll = cat.items.filter { !it.isTheme && st.spare(it.id) > 0 }
+    val themesAll = cat.items.filter { it.isTheme && ((st.inventory[it.id] ?: 0) > 0 || it.price == 0) }
+    val spare = if (toks.isEmpty()) spareAll else spareAll.filter { it.found(toks, catNames[it.cat] ?: "") }
+    val themes = if (toks.isEmpty()) themesAll else themesAll.filter { it.found(toks, catNames[it.cat] ?: "") }
     PanelHeader("وسایل من", onClose)
-    Spacer(Modifier.height(10.dp))
-    if (spare.isEmpty() && themes.size <= 2) {
+    Spacer(Modifier.height(8.dp))
+    SearchBar(query, { query = it }, "جستجو بین وسایلت…", Modifier.padding(horizontal = 16.dp))
+    Spacer(Modifier.height(8.dp))
+    if (spareAll.isEmpty() && themesAll.size <= 2 && toks.isEmpty()) {
         Txt("همه‌ی وسایلت تو خونه‌ست. از فروشگاه چیز جدید بگیر!", 14.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+    } else if (spare.isEmpty() && themes.isEmpty()) {
+        Txt("چیزی پیدا نشد؛ یه اسم دیگه امتحان کن", 14.sp, color = C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
     }
     LazyVerticalGrid(
         GridCells.Fixed(3), modifier = Modifier.weight(1f),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(spare, key = { "i" + it.id }) { item ->
-            Column(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(C.Paper).padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.pressable { ctl.place(item.id); onClose() }) { Thumb(item.id, 72) }
-                Txt(item.name, 12.sp, FontWeight.Medium, C.Text, Modifier.padding(top = 4.dp), TextAlign.Center, lineHeight = 16.sp, maxLines = 2)
-                Txt("${Fa.n(st.spare(item.id))} عدد آماده", 11.sp, color = C.Muted, lineHeight = 14.sp)
-                Spacer(Modifier.height(4.dp))
-                Txt(
-                    "فروش ${Fa.n(item.price / 2)}", 12.sp, FontWeight.Medium, C.Red,
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(C.SurfaceAlt).pressable { vm.houseSell(item.id) }.padding(horizontal = 10.dp, vertical = 3.dp),
-                )
+        for ((cid, list) in spare.groupBy { it.cat }) {
+            item(key = "bh$cid", span = { GridItemSpan(maxLineSpan) }) { SectionHead(catNames[cid] ?: "", list.size) }
+            items(list, key = { "i" + it.id }) { item ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(C.Paper).padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.pressable { ctl.place(item.id); onClose() }) { Thumb(item.id, 72) }
+                    Txt(item.name, 12.sp, FontWeight.Medium, C.Text, Modifier.padding(top = 4.dp), TextAlign.Center, lineHeight = 16.sp, maxLines = 2)
+                    Txt("${Fa.n(st.spare(item.id))} عدد آماده", 11.sp, color = C.Muted, lineHeight = 14.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Txt(
+                        "فروش ${Fa.n(item.price / 2)}", 12.sp, FontWeight.Medium, C.Red,
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(C.SurfaceAlt).pressable { vm.houseSell(item.id) }.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
+        if (themes.isNotEmpty()) item(key = "bhtheme", span = { GridItemSpan(maxLineSpan) }) { SectionHead("رنگ دیوار و کف", themes.size) }
         items(themes, key = { "t" + it.id }) { item ->
             val active = ctl.scene.rooms[ctl.scene.selRoom ?: ""]?.let { it.wall == item.id || it.floor == item.id } ?: false
             Column(
@@ -429,12 +556,77 @@ private fun ColumnScope.SettingsPanel(ctl: HouseController, onClose: () -> Unit)
     }
 }
 
-private fun sideName(from: Pair<Int, Int>, to: Pair<Int, Int>): String = when ((to.first - from.first) to (to.second - from.second)) {
-    0 to -1 -> "بالا-راست"
-    -1 to 0 -> "بالا-چپ"
-    0 to 1 -> "پایین-چپ"
-    1 to 0 -> "پایین-راست"
-    else -> ""
+// ---------------------------------------------------------------------- manual merge
+/** Merges (or splits) the given walls one after another; stops at the first one the server refuses. */
+private fun runMerges(vm: AppVM, walls: List<MergeOption>, on: Boolean, done: () -> Unit) {
+    val w = walls.firstOrNull()
+    if (w == null) { done(); return }
+    vm.houseMerge(HouseWorld.key(w.c, w.r), w.side, on) { runMerges(vm, walls.drop(1), on, done) }
+}
+
+@Composable
+private fun MergeBar(vm: AppVM, st: HouseState, ctl: HouseController) {
+    val s = ctl.scene
+    val price = vm.houseCatalog.world.mergePrice
+    val walls = s.plan.wallsBetween(s.mergePick)
+    val toMerge = walls.filter { !it.merged }
+    val toSplit = walls.filter { it.merged }
+    val apart = s.plan.unmergeablePairs(s.mergePick)
+    val cost = toMerge.size * price
+    val afford = st.coins >= cost
+    fun finish() { s.mergeMode = false; s.mergePick = emptySet() }
+    val hint = when {
+        s.mergePick.size < 2 -> "روی اتاق‌ها یا زمین‌هایی که می‌خوای باهم یکی بشن بزن (حداقل دو تا)"
+        walls.isEmpty() && apart > 0 -> "اتاق با زمین خالی یکی نمی‌شه؛ اتاق با اتاق و زمین با زمین انتخاب کن"
+        walls.isEmpty() -> "این‌ها کنار هم نیستن؛ باید دیوارشون به هم بخوره"
+        else -> buildString {
+            append("${Fa.n(s.mergePick.size)} مورد انتخاب شد")
+            if (toMerge.isNotEmpty()) append(" · ${Fa.n(toMerge.size)} دیوار برای یکی‌شدن")
+            if (toSplit.isNotEmpty()) append(" · ${Fa.n(toSplit.size)} دیوار یکی‌شده")
+            if (apart > 0) append(" · ${Fa.n(apart)} جفت اتاق و زمین یکی نمی‌شن")
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(12.dp),
+    ) {
+        Txt(hint, 13.sp, FontWeight.Medium, C.Text, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(C.SurfaceAlt).pressable { finish() }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Txt("لغو", 13.sp, FontWeight.Medium, C.Text) }
+            Spacer(Modifier.weight(1f))
+            if (toSplit.isNotEmpty()) {
+                Box(
+                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(C.SurfaceAlt)
+                        .pressable {
+                            if (toSplit.any { s.straddles(WallSpot(it.c, it.r, it.side)) }) vm.toast("یه وسیله رو مرز این دو فضا ایستاده؛ اول جابه‌جاش کن")
+                            else runMerges(vm, toSplit, false) { finish() }
+                        }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Txt("جدا کن", 13.sp, FontWeight.Bold, C.Text) }
+            }
+            if (toMerge.isNotEmpty()) {
+                Row(
+                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (afford) C.Pink else C.SurfaceAlt)
+                        .pressable {
+                            when {
+                                toMerge.any { s.hasWallPiecesOn(WallSpot(it.c, it.r, it.side)) } -> vm.toast("اول وسایل آویزون به دیوار بینشون (پنجره، قاب…) رو بردار")
+                                !afford -> vm.toast("سکه‌ات کافی نیست؛ از «سکه» کمک بگیر")
+                                else -> runMerges(vm, toMerge, true) { finish() }
+                            }
+                        }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt("یکی کن", 13.sp, FontWeight.Bold, if (afford) Color.White else C.Muted)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.MonetizationOn, null, tint = if (afford) Color.White else C.Muted, modifier = Modifier.size(15.dp))
+                    Txt(Fa.n(cost), 13.sp, FontWeight.Bold, if (afford) Color.White else C.Muted, Modifier.padding(start = 3.dp))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -514,48 +706,23 @@ private fun ColumnScope.BuildPanel(vm: AppVM, st: HouseState, ctl: HouseControll
                 }
             }
         }
-        if (land == null && key != null && cur != null) {
-            val here = HouseWorld.parse(key)
-            val opts = here?.let { (c, r) -> s.plan.mergeOptions(c, r) }.orEmpty()
-            if (here != null && opts.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Txt("یکی‌کردن با همسایه‌ها", 15.sp, FontWeight.Bold)
-                        Txt(
-                            "اتاق با اتاق و زمین با زمین؛ دیوار بینشون برداشته می‌شه و یه فضای بزرگ‌تر می‌شه که وسایل بزرگ هم می‌تونن رو مرزش بایستن. جداکردن رایگانه.",
-                            12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                items(opts, key = { "m${it.c},${it.r},${it.side}" }, span = { GridItemSpan(maxLineSpan) }) { o ->
-                    val otherKey = HouseWorld.key(o.other.first, o.other.second)
-                    val otherName = s.rooms[otherKey]?.t?.let { t -> if (t == HouseWorld.YARD) "🌿 حیاط" else cat.room(t)?.let { it.icon + " " + it.name } } ?: "اتاق"
-                    val price = cat.world.mergePrice
-                    val afford = st.coins >= price
-                    val spot = WallSpot(o.c, o.r, o.side)
+        if (land == null && key != null && cur != null && s.plan.count >= 2) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Paper).padding(14.dp)) {
+                    Txt("یکی‌کردن اتاق‌ها و زمین‌ها", 15.sp, FontWeight.Bold)
+                    Txt(
+                        "خودت انتخاب می‌کنی کدوم اتاق‌ها یا زمین‌ها باهم یکی بشن: اتاق با اتاق و زمین با زمین. دیوار بینشون برداشته می‌شه و یه فضای بزرگ‌تر می‌شه. هر دیوار ${Fa.n(cat.world.mergePrice)} سکه‌ست و جداکردنشون رایگانه.",
+                        12.sp, color = C.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (o.merged) C.PinkSoft else C.Paper).padding(12.dp),
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(C.Pink)
+                            .pressable { s.mergePick = setOf(key); s.mergeMode = true; onClose() }
+                            .padding(horizontal = 20.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Txt(otherName, 14.sp, FontWeight.Bold, maxLines = 1)
-                            Txt(sideName(here, o.other) + if (o.merged) " · یکی شدن" else "", 11.sp, color = C.Muted)
-                        }
-                        if (!o.merged) Price(price, !afford)
-                        Box(
-                            Modifier.padding(start = 10.dp).clip(RoundedCornerShape(20.dp))
-                                .background(if (o.merged || afford) C.Pink else C.SurfaceAlt)
-                                .pressable {
-                                    val room = HouseWorld.key(o.c, o.r)
-                                    when {
-                                        o.merged && s.straddles(spot) -> vm.toast("یه وسیله رو مرز این دو فضا ایستاده؛ اول جابه‌جاش کن")
-                                        o.merged -> vm.houseMerge(room, o.side, false)
-                                        s.hasWallPiecesOn(spot) -> vm.toast("اول وسایل آویزون به دیوار بینشون (پنجره، قاب…) رو بردار")
-                                        !afford -> vm.toast("سکه‌ات کافی نیست؛ از «سکه» کمک بگیر")
-                                        else -> vm.houseMerge(room, o.side, true)
-                                    }
-                                }.padding(horizontal = 18.dp, vertical = 8.dp),
-                        ) { Txt(if (o.merged) "جدا کن" else "یکی کن", 13.sp, FontWeight.Bold, if (o.merged || afford) Color.White else C.Muted) }
+                        Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Txt("انتخاب برای یکی‌کردن", 14.sp, FontWeight.Bold, Color.White, Modifier.padding(start = 6.dp))
                     }
                 }
             }
