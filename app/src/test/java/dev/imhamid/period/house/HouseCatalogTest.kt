@@ -79,7 +79,7 @@ class HouseCatalogTest {
         val root = Json.parseToJsonElement(module("src/main/assets/house/sprites/sprites.json").readText()).jsonObject
         val bases = root.getValue("bases").jsonObject
         val catBases = Json.parseToJsonElement(module("src/main/assets/house/catalog.json").readText()).jsonObject
-            .getValue("items").jsonArray.map { it.jsonObject.getValue("b").jsonPrimitive.content }.toSet()
+            .getValue("items").jsonArray.mapNotNull { it.jsonObject["b"]?.jsonPrimitive?.content }.toSet()
         assertTrue(bases.isNotEmpty())
         bases.forEach { (b, e) ->
             assertTrue("$b is not a base of the catalog", b in catBases)
