@@ -1,79 +1,63 @@
-# Luna (Period)
+<div align="center">
 
-Minimal period / PMS tracker for Android. Her logs the cycle; her partner gets gentle notifications before PMS and period, and whenever she records her mood.
+# 🌙 لونا (Luna)
 
-- Cycle engine: Kotlin port of the [Bloomery](https://github.com/krugerhomeassistant/Bloomery) model (weighted cycle length, luteal-based ovulation, fertile window) + a PMS window.
-- Backend: Supabase (email + password, RLS, pairing by code with approval).
-- Updates: the app checks the latest GitHub Release and installs it in-app.
+**ردیاب ساده و آرام چرخه‌ی پریود، برای اندروید**
 
-## Setup
-1. Supabase → SQL Editor → run `supabase/schema.sql`, then each `supabase/migrations_00N_*.sql` in order (`migrations_005_security.sql` must be applied **before** releasing the app version that uses `request_pair_v2`). Authentication → Providers → Email → disable "Confirm email".
-2. Create `supabase.properties` from `supabase.properties.example` and commit it (it holds only the public anon key; Row Level Security protects the data).
-3. Signing key (never commit it): in GitHub → Settings → Secrets and variables → Actions add
-   - `KEYSTORE_BASE64`: `base64 -w0 luna.jks`
-   - `KEYSTORE_PASSWORD` (and `KEY_ALIAS` / `KEY_PASSWORD` if they differ; the alias defaults to `luna` and the key password to the store password)
+دوره‌ات رو ثبت کن، و همسر یا خانواده‌ات (اگه بخوای) قبل از PMS و پریود یه اعلان مهربون می‌گیرن.
 
-   Locally, export `KEYSTORE_FILE` (path to the `.jks`) and `KEYSTORE_PASSWORD`. Without them a release build falls back to the debug key.
-4. Release: `git tag v1.0.0 && git push --tags` → GitHub Actions runs the unit tests, builds the signed APK and publishes it with a `.sha256` file; the in-app updater verifies the download against it. Tag builds fail on purpose when the signing secrets are missing.
+[دانلود آخرین نسخه](../../releases/latest) · [گزارش مشکل](../../issues)
 
-## Security notes
-- Tokens, the offline copy and the unsent-changes queue are encrypted on the phone (AES-GCM, Android Keystore). With the app lock on, screenshots and the Recents preview are blocked.
-- Rate limits: the app throttles sign-in / sign-up / reset codes / messages on the phone (with growing lockouts after wrong passwords), and `migrations_011_rate_limits.sql` adds server-side limits on write-heavy tables. Passwords need at least 8 characters.
-- Pairing codes are rate-limited on the server (8 tries / 10 min) and new accounts get 8-character codes.
+</div>
 
-## Security
-See [SECURITY.md](SECURITY.md). Run `supabase/migrations_010_hardening.sql` (safe to re-run; the app does not depend on it).
+---
 
-## Tests
-`gradle :app:testDebugUnitTest`
+## امکانات
 
+- **چرخه و پیش‌بینی:** طول چرخه‌ی وزنی، تخمین تخمک‌گذاری، بازه‌ی باروری و بازه‌ی PMS، با تقویم شمسی و رابط فارسی راست‌به‌چپ.
+- **تقویم رنگی:** هر روز با رنگ فازش (پریود، فولیکولار، باروری، تخمک‌گذاری، لوتئال، PMS) و حال و هوای همون روز.
+- **ثبت روزانه:** جریان، علائم، حالات، پیشگیری، یادداشت، وزن، دما و آب.
+- **ردیاب و نمودار:** وزن، BMI، دما و آب مصرفی و تاریخچه‌ی چرخه‌ها.
+- **همراه:** اتصال امن با کد به همسر، مادر، خواهر یا دوست؛ اون‌ها فقط چیزی رو می‌بینن که تو اجازه دادی، و اعلان‌ها متناسب با نسبتشون نوشته می‌شه.
+- **پیام‌های سریع:** پیام‌های آماده‌ی دسته‌بندی‌شده (عاشقانه، مراقبتی، خنده و …)، که بعد از ۷ روز خودکار پاک می‌شن.
+- **قفل برنامه** با پین/بیومتریک.
+- **خونه‌مون:** یه بازی ۳بعدی کوچیک برای دو نفر؛ با سکه‌هایی که با استفاده‌ی روزانه جمع می‌کنید، خونه‌ی مشترک رو بزرگ و دکور کنید.
+  - زمین و اتاق بخرید و کنار هم بسازید، و هر اتاق یا زمینی که خواستید با هم یکی کنید.
+  - فروشگاهی با هزاران وسیله در ده‌ها دسته و بخش، با جستجو.
+  - هر دو نفر چیدمان رو هم‌زمان می‌بینن.
 
-## Lunari redesign
+## نصب
 
-Light theme only, one accent colour (magenta), Persian/RTL, Jalali calendar, Material icons (no emoji in the UI).
+1. از صفحه‌ی [Releases](../../releases/latest) فایل `luna-*.apk` رو دانلود کن.
+2. اگه گوشی پرسید، نصب از این منبع رو اجازه بده.
+3. برنامه رو باز کن، ثبت‌نام کن و ۷ مرحله‌ی ساده‌ی شروع رو انجام بده.
 
-- Bottom bar: Home / Calendar / خونه‌مون / Tracker / Account.
-- Home: cycle dial, phase carousel + phase pages, edit-period calendar.
-- Calendar: every day filled with its phase colour (period, follicular, fertile, ovulation, luteal, PMS) with a face for the partner's mood of that day, legend, add log (flow, symptoms, moods, contraception, note, weight, temperature, water).
-- Tracker: log counts, my cycles, weight / BMI / temperature / water charts. Her partner sees the Health tab too.
-- Account: personal info, units, cycle settings, reminder, notifications, partner & messages, security (app lock, password), help.
-- Sign up / sign in / password reset by e-mail code, 7-step setup.
+**به‌روزرسانی:** برنامه خودش آخرین نسخه رو از همین‌جا چک می‌کنه و داخل خود برنامه نصب می‌کنه.
+**نیازمندی:** اندروید ۸ (API 26) یا بالاتر.
 
-Run `supabase/migrations_006_lunari.sql` before installing (it is safe to re-run). Visibility: flow, symptoms, moods, weight, temperature, water and height/weight are shared with her connected partner while sharing is on; medicines, notes, birth date and phone are only hers.
+## حریم خصوصی، کوتاه
 
-## خونه‌مون (our home)
+- اطلاعاتت فقط برای خودته. به همراهت فقط چیزی نشون داده می‌شه که اشتراک‌گذاری‌ش روشنه؛ داروها، یادداشت‌ها، تاریخ تولد و تلفن همیشه فقط برای خودته.
+- می‌تونی هر وقت خواستی حسابت رو از داخل برنامه حذف کنی.
+- برای گزارش مشکل امنیتی: [SECURITY.md](SECURITY.md).
 
-A small 3D game for a connected pair: decorate the inside of a shared room with furniture bought with coins.
-Both partners see the same room and can rearrange it at the same time (it refreshes every few seconds).
+## برای توسعه‌دهنده‌ها
 
-- **3D**: [Compose Canvas](https://threejs.org) r149 (MIT, bundled as `app/src/main/assets/house/three.min.js`) in a WebView. There are no model files: every piece is built from primitives in `house.js`, thumbnails are rendered by the same code.
-- **Shop**: `assets/house/catalog.json` is the single source of items and prices. After changing it run `python3 supabase/gen_house_sql.py` (a unit test fails if the SQL and the catalog disagree).
-- **Coins** (the shared pot; the server decides every amount, see `supabase/migrations_007_house.sql`): daily login 10 + 2 per streak day (max 14) and +50 every 7th day, daily log 6, message / quick reaction 2 (5 a day each). Shared missions of the day: both opened the app +12, both sent something +15, one logged and the other sent +20.
-- **Setup**: run `supabase/migrations_007_house.sql` once in the SQL editor (safe to re-run). The room is only available once the two of you are connected.
+برنامه با Kotlin و Jetpack Compose نوشته شده و بک‌اند اون Supabase هست.
 
-## خانه‌ی ۳بعدی (Pastel Cozy Isometric Diorama)
+```bash
+gradle :app:testDebugUnitTest      # تست‌ها
+gradle :app:assembleDebug          # ساخت نسخه‌ی دیباگ
+```
 
-طراحی اتاق در Spline ساخته شد («Period Cozy Room») و همان زبان بصری (دیوار صورتی/یاسی، کف چوبی، تریم کرم، آباژورهای گرم، فرش و وسایل نرم) به‌صورت نیتیو با Compose Canvas در `ui/HouseArt.kt` پیاده شده است.
-Spline خروجی Kotlin ندارد و WebView قبلاً روی بعضی گوشی‌ها صفحه‌ی سفید می‌داد؛ برای همین رندر نیتیو مانده و فقط لایه‌ی طراحی عوض شد.
-منطق سکه، فروشگاه، موجودی، چیدمان و ذخیره‌سازی (`HouseState`, `catalog.json`, Supabase) دست‌نخورده است.
+- **دیتابیس:** در Supabase → SQL Editor فایل `supabase/schema.sql` و بعد `supabase/migrations_*.sql` رو به‌ترتیب شماره اجرا کن (همه قابل اجرای دوباره‌ان).
+- **تنظیم اتصال:** فایل `supabase.properties.example` رو به `supabase.properties` کپی و پر کن.
+- **انتشار:** تگ `vX.Y.Z` بزن؛ GitHub Actions تست‌ها رو اجرا می‌کنه، APK امضاشده رو می‌سازه و با فایل `.sha256` منتشر می‌کنه.
+- **فروشگاه خونه‌مون:** فهرست وسیله‌ها از `supabase/house_models.py` و `supabase/house_catalog_base.json` ساخته می‌شه:
+  `python3 supabase/gen_house_catalog.py && python3 supabase/gen_house_sql.py`. تصویر مدل‌های سه‌بعدی با `tools/render_sprites.py` (رندر سریع) یا `tools/render_blender.py` (رندر Cycles) ساخته می‌شه.
 
+## منابع و سپاس
 
-## Messages
-- Quick messages are sectioned (romantic, sad, spicy, fun, care, food). Mother / sister / friend connections only get the calm sections. There is no free-text message any more.
-- Messages are deleted automatically after 7 days: run `supabase/migrations_009_message_retention.sql` once (safe to re-run). It purges on every insert and, when `pg_cron` is enabled, hourly; the app also ignores anything older than 7 days.
-- Notifications (PMS, period, mood) are worded by who the receiver is to her: partner, mother ("your daughter…"), sister, friend, other.
-
-## خونه‌مون v2.19.0
-
-- دیوار بین اتاق‌های چسبیده کامل و بلنده؛ از «تنظیمات خونه» (دکمه‌ی چرخ‌دنده) می‌شه کوتاهش کرد.
-- قیمت‌ها گرون‌تر شد (وسایل ×۳، اتاق ×۴، زمین ۴۰۰ + ۱۵۰ برای هر زمین). بعد از تغییر قیمت: `python3 supabase/gen_house_catalog.py && python3 supabase/gen_house_sql.py` و اجرای `supabase/migrations_015_house_merge.sql` در Supabase.
-- ادغام چند اتاق یا چند زمین: از «ساخت‌وساز» → «یکی‌کردن با همسایه‌ها» (۳۰۰ سکه، جداکردن رایگان).
-- مدل‌های سه‌بعدی CC0 (Kenney Furniture Kit): `python3 tools/render_sprites.py <پوشه‌ی glb>` عکس ایزومتریک می‌سازه (`assets/house/sprites`)؛ `HouseSprites.kt` ازشون به‌جای نقاشی قدیمی استفاده می‌کنه.
-
-## v2.20.0
-
-- **Manual merge**: خونه‌مون → ساخت → «انتخاب برای یکی‌کردن», then tap the rooms / plots that should become one space and press «یکی کن» (walls between picked neighbours, `merge_price` each) or «جدا کن» (free).
-- Zoom buttons removed (pinch / double tap does it).
-- Shop and bag: search bar, categories cut into sections (the `s` field of every catalog item, built by `gen_house_catalog.py`), cheapest first.
-- ~320 new pieces drawn from real 3D models (CC0 Kenney kits: nature, cube pets, food, holiday, arcade, market, fantasy town, graveyard, survival) and ~40 old hand-drawn ones now use a model too. Models and sizes live in `supabase/house_models.py`; `tools/render_sprites.py <models dir>` renders them to `assets/house/sprites`.
-- Run `supabase/migrations_015_house_merge.sql` again in Supabase (safe to re-run) so the new pieces have prices.
+- موتور چرخه بر پایه‌ی مدل [Bloomery](https://github.com/krugerhomeassistant/Bloomery).
+- مدل‌های سه‌بعدی وسایل خونه از [Kenney](https://kenney.nl) (CC0).
+- افکت شیشه‌ای: کتابخانه‌ی `prismal` (پوشه‌ی `prismal/` و مجوزش).
