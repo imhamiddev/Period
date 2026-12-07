@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img alt="آخرین نسخه" src="https://img.shields.io/github/v/release/imhamiddev/Period?color=FF7A1A&label=%D9%86%D8%B3%D8%AE%D9%87&labelColor=171717"></a>
+  <a href="../../releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/imhamiddev/Period?color=FF7A1A&label=release&labelColor=171717"></a>
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/imhamiddev/Period/build.yml?branch=main&labelColor=171717"></a>
   <img alt="Android 8+" src="https://img.shields.io/badge/Android-8%2B-FF7A1A?labelColor=171717">
   <img alt="Kotlin, Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-FF7A1A?labelColor=171717">
