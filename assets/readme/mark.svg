@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Luna">
+  <rect x="2" y="2" width="156" height="156" rx="40" fill="#FFFFFF" stroke="#E9E6E0" stroke-width="2"/>
+  <path d="M80 34C80 34 53 66 53 86A27 27 0 0 0 107 86C107 66 80 34 80 34Z" fill="#FF7A1A"/>
+  <path d="M91 88A12 12 0 0 1 80 100A12 12 0 0 1 69 88A15 15 0 0 0 91 88Z" fill="#FFF0E5"/>
+  <rect x="64" y="128" width="32" height="5" rx="2.5" fill="#171717"/>
+</svg>
